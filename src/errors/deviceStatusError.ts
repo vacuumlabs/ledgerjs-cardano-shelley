@@ -111,6 +111,7 @@ const StatusWordV8 = {
   SWO_NATIVE_SCRIPT_PARSING_FAIL_DEPTH_UNSUPPORTED: 0x6b45 as const,
   SWO_NATIVE_SCRIPT_PARSING_FAIL_SCRIPT_COUNT: 0x6b46 as const,
   SWO_NATIVE_SCRIPT_PARSING_FAIL_DISPLAY_FORMAT: 0x6b47 as const,
+  SWO_NATIVE_SCRIPT_PARSING_FAIL_GUARD_CREDENTIAL: 0x6b48 as const,
 
   // CVote aux data / vote cast parsing
   SWO_CVOTE_AUX_DATA_PARSING_FAIL: 0x6b50 as const,
@@ -250,6 +251,8 @@ const StatusWordMsgV8: Record<number, string> = {
     'Native script parsing failed: invalid script count.',
   [StatusWordV8.SWO_NATIVE_SCRIPT_PARSING_FAIL_DISPLAY_FORMAT]:
     'Native script parsing failed: invalid display format.',
+  [StatusWordV8.SWO_NATIVE_SCRIPT_PARSING_FAIL_GUARD_CREDENTIAL]:
+    'Native script parsing failed: invalid guard credential.',
 
   // CVote aux data / vote cast parsing
   [StatusWordV8.SWO_CVOTE_AUX_DATA_PARSING_FAIL]:
