@@ -39,6 +39,7 @@ import {
   VoterType,
   PoolKeyType,
   PoolOwnerType,
+  RequiredSignersFormat,
   TransactionSigningMode,
   TxOutputDestinationType,
   TxAuxiliaryDataType,
@@ -134,6 +135,15 @@ function parseRequiredSigner(
           requiredSigner.hashHex,
           KEY_HASH_LENGTH,
           InvalidDataReason.VKEY_HASH_WRONG_LENGTH,
+        ),
+      }
+    case TxRequiredSignerType.SCRIPT_HASH:
+      return {
+        type: RequiredSignerType.SCRIPT_HASH,
+        hashHex: parseHexStringOfLength(
+          requiredSigner.hashHex,
+          SCRIPT_HASH_LENGTH,
+          InvalidDataReason.REQUIRED_SIGNER_INVALID_SCRIPT_HASH,
         ),
       }
     default:
@@ -644,6 +654,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     scriptDataHashHex: txScriptDataHashHex,
     collateralInputs: txCollateralInputs,
     requiredSigners: txRequiredSigners,
+    requiredSignersFormat: txRequiredSignersFormat,
     includeNetworkId: txIncludeNetworkId,
     collateralOutput: txCollateralOutput,
     totalCollateral: txTotalCollateral,
@@ -723,6 +734,26 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
   // required signers
   const requiredSigners = parseRequiredSigners(txRequiredSigners ?? [])
 
+  // guards encoding
+  validate(
+    txRequiredSignersFormat == null ||
+      txRequiredSignersFormat === RequiredSignersFormat.KEY_HASHES ||
+      txRequiredSignersFormat === RequiredSignersFormat.CREDENTIALS,
+    InvalidDataReason.REQUIRED_SIGNERS_FORMAT_INVALID,
+  )
+  const requiredSignersFormat =
+    txRequiredSignersFormat === RequiredSignersFormat.CREDENTIALS
+      ? RequiredSignersFormat.CREDENTIALS
+      : RequiredSignersFormat.KEY_HASHES
+  validate(
+    requiredSignersFormat === RequiredSignersFormat.CREDENTIALS ||
+      requiredSigners.every(
+        (requiredSigner) =>
+          requiredSigner.type !== RequiredSignerType.SCRIPT_HASH,
+      ),
+    InvalidDataReason.REQUIRED_SIGNERS_SCRIPT_HASH_WITHOUT_CREDENTIALS,
+  )
+
   // include network ID
   const includeNetworkId =
     txIncludeNetworkId == null
@@ -791,6 +822,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     scriptDataHashHex,
     collateralInputs,
     requiredSigners,
+    requiredSignersFormat,
     includeNetworkId,
     collateralOutput,
     totalCollateral,

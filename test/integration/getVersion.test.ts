@@ -61,6 +61,7 @@ describe('getVersion', () => {
       supportsPoolRegistrationAsPayer: isV8_1,
       supportsPoolRetirementAsPayer: isV8_1,
       supportsGuardNativeScript: isV9_0,
+      supportsRequiredSignersFormat: isV9_0,
     })
   })
 })
