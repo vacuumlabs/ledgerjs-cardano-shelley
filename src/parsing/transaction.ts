@@ -847,19 +847,10 @@ function parseTxOptions(
   }
 }
 
-export function parseSignTransactionRequest(
-  request: SignTransactionRequest,
-): ParsedSigningRequest {
-  const tx = parseTransaction(request.tx)
-  const additionalWitnessPaths = parseAdditionalWitnessPaths(
-    request.additionalWitnessPaths ?? [],
-  )
-  const signingMode =
-    request.signingMode != null
-      ? parseSigningMode(request.signingMode)
-      : inferSigningMode(tx, additionalWitnessPaths)
-  const options = parseTxOptions(request.options)
-
+function validateTxForSigningMode(
+  tx: ParsedTransaction,
+  signingMode: TransactionSigningMode,
+): void {
   // Additional restrictions based on signing mode
   switch (signingMode) {
     case TransactionSigningMode.ORDINARY_TRANSACTION: {
@@ -1603,6 +1594,22 @@ export function parseSignTransactionRequest(
     default:
       unreachable(signingMode)
   }
+}
+
+export function parseSignTransactionRequest(
+  request: SignTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransaction(request.tx)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  validateTxForSigningMode(tx, signingMode)
 
   return {tx, signingMode, additionalWitnessPaths, options}
 }
