@@ -93,6 +93,7 @@ const StatusWordV8 = {
   SWO_TX_PARSING_FAIL_VOTING_PROCEDURES: 0x6b33 as const, // key 19
   SWO_TX_PARSING_FAIL_TREASURY: 0x6b35 as const, // key 21
   SWO_TX_PARSING_FAIL_DONATION: 0x6b36 as const, // key 22
+  SWO_TX_PARSING_FAIL_REQUIRED_TOP_LEVEL_GUARDS: 0x6b3f as const, // key 24
 
   // Network/protocol validation
   SWO_INVALID_NETWORK_ID: 0x6b37 as const,
@@ -223,6 +224,8 @@ const StatusWordMsgV8: Record<number, string> = {
     'Transaction parsing failed: invalid treasury.',
   [StatusWordV8.SWO_TX_PARSING_FAIL_DONATION]:
     'Transaction parsing failed: invalid donation.',
+  [StatusWordV8.SWO_TX_PARSING_FAIL_REQUIRED_TOP_LEVEL_GUARDS]:
+    'Transaction parsing failed: invalid required top-level guards.',
 
   // Network/protocol validation
   [StatusWordV8.SWO_INVALID_NETWORK_ID]: 'Invalid network id.',

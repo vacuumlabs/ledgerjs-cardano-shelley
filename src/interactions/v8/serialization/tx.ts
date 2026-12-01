@@ -17,6 +17,7 @@ import type {
   ParsedPoolRelay,
   ParsedPoolRewardAccount,
   ParsedRequiredSigner,
+  ParsedRequiredTopLevelGuard,
   ParsedSigningRequest,
   ParsedTransaction,
   ParsedVoter,
@@ -555,7 +556,8 @@ function serializeVoter(voter: ParsedVoter): Buffer {
   }
 }
 
-export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
+// The raw fields up to the donation
+function serializeTxBodyRaw(tx: ParsedTransaction): Buffer[] {
   const buffers: Buffer[] = []
 
   for (const input of tx.inputs) {
@@ -647,7 +649,33 @@ export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
     buffers.push(uint64_to_buf(tx.donation))
   }
 
-  return Buffer.concat(buffers)
+  return buffers
+}
+
+function serializeRequiredTopLevelGuard(
+  guard: ParsedRequiredTopLevelGuard,
+): Buffer {
+  if (guard.datumHex == null) {
+    return Buffer.concat([
+      serializeCredential(guard.credential),
+      serializeIncluded(false),
+    ])
+  }
+  const datum = hex_to_buf(guard.datumHex)
+  return Buffer.concat([
+    serializeCredential(guard.credential),
+    serializeIncluded(true),
+    uint16_to_buf(datum.length as Uint16_t),
+    datum,
+  ])
+}
+
+// app tx_process_transaction_body
+export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
+  return Buffer.concat([
+    ...serializeTxBodyRaw(tx),
+    ...tx.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
+  ])
 }
 
 export function serializeTxInitData(

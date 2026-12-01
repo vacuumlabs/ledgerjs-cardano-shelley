@@ -14,6 +14,7 @@ import {parseSignTransactionRequest} from '../../src/parsing/transaction'
 import {
   AddressType,
   CertificateType,
+  CredentialParamsType,
   NativeScriptHashDisplayFormat,
   NativeScriptType,
   TransactionSigningMode,
@@ -23,6 +24,7 @@ import {
 } from '../../src/types/public'
 import type {
   Certificate,
+  RequiredTopLevelGuard,
   TxInput,
   TxOutputAlonzo,
   Voter,
@@ -51,6 +53,7 @@ const v7 = mkVersion(7, 1)
 const v7Xs = mkVersion(7, 1, true)
 const v7WithoutMessageSigning = mkVersion(7, 0)
 const v8 = mkVersion(8)
+const v9 = mkVersion(9)
 
 const byronAddressParams = parseAddress(
   {protocolMagic: 42, networkId: 0},
@@ -363,6 +366,32 @@ describe('request compatibility gating', () => {
     ).to.equal(false)
   })
 
+  it('checks guard native script support before dispatch', () => {
+    const guard = {
+      type: NativeScriptType.GUARD as const,
+      params: {
+        credential: {
+          type: CredentialParamsType.KEY_HASH as const,
+          keyHashHex:
+            '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+        },
+      },
+    }
+    for (const script of [
+      guard,
+      {type: NativeScriptType.ALL as const, params: {scripts: [guard]}},
+    ]) {
+      const derive = (version: Version) =>
+        deriveNativeScriptHash(
+          version,
+          parseNativeScript(script),
+          NativeScriptHashDisplayFormat.BECH32,
+        ).next()
+      expect(() => derive(v8)).to.throw(DeviceVersionUnsupported)
+      expect(derive(v9).done).to.equal(false)
+    }
+  })
+
   it('checks operational certificate signing support before dispatch', () => {
     expect(() =>
       signOperationalCertificate(
@@ -421,5 +450,27 @@ describe('request compatibility gating', () => {
     const v8Interaction = signTransaction(v8, unrestrictedRequest)
     const first = v8Interaction.next()
     expect(first.done).to.equal(false)
+  })
+
+  it('checks required top-level guard support before dispatch', () => {
+    const requiredTopLevelGuards: RequiredTopLevelGuard[] = [
+      {
+        credential: {
+          type: CredentialParamsType.KEY_HASH,
+          keyHashHex:
+            '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+        },
+      },
+    ]
+    const requests = [
+      parseSignTransactionRequest({tx: {...baseTx, requiredTopLevelGuards}}),
+    ]
+
+    for (const request of requests) {
+      expect(() => signTransaction(v8, request).next()).to.throw(
+        DeviceVersionUnsupported,
+      )
+      expect(signTransaction(v9, request).next().done).to.equal(false)
+    }
   })
 })

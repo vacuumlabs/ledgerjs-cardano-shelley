@@ -9,12 +9,20 @@ import {
   PoolKeyType,
   PoolOwnerType,
   PoolRewardAccountType,
+  type RequiredTopLevelGuard,
   type Transaction,
   TransactionSigningMode,
   TxOutputDestinationType,
   TxRequiredSignerType,
   type TxOutputAlonzo,
 } from '../../src/types/public'
+import type {SignTxTestCase} from '../integration/__fixtures__/signTx'
+import {
+  poolRegistrationOperatorTestCases,
+  poolRegistrationOwnerTestCases,
+  poolRegistrationPayerTestCases,
+  poolRetirementPayerTestCases,
+} from '../integration/__fixtures__/signTxPoolRegistration'
 
 const deviceOwnedOutput: TxOutputAlonzo = {
   destination: {
@@ -57,6 +65,13 @@ const baseTx: Transaction = {
   outputs: [thirdPartyOutput],
   fee: 42,
   ttl: 10,
+}
+
+const requiredTopLevelGuard: RequiredTopLevelGuard = {
+  credential: {
+    type: CredentialParamsType.KEY_HASH,
+    keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+  },
 }
 
 function expectInvalidData(fn: () => unknown, reason: InvalidDataReason): void {
@@ -625,5 +640,36 @@ describe('sign tx signing mode inference', () => {
         }),
       InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE,
     )
+  })
+
+  it('pool modes reject required top-level guards', () => {
+    const cases: Array<[SignTxTestCase, InvalidDataReason]> = [
+      [
+        poolRegistrationOwnerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationOperatorTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      ],
+      [
+        poolRetirementPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      ],
+    ]
+    for (const [{tx, signingMode}, guardsReason] of cases) {
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {...tx, requiredTopLevelGuards: [requiredTopLevelGuard]},
+            signingMode,
+          }),
+        guardsReason,
+      )
+    }
   })
 })

@@ -10,10 +10,12 @@ import type {
   NativeScript,
   PoolRegistrationParams,
   PoolRetirementParams,
+  RequiredTopLevelGuard,
   Transaction,
 } from '../../src/types/public'
 import {
   CertificateType,
+  CredentialParamsType,
   NativeScriptType,
   PoolKeyType,
   PoolOwnerType,
@@ -343,6 +345,68 @@ describe('advancedParseTest', () => {
       expect(() => parseSignTransactionRequest({signingMode, tx})).to.throw(
         InvalidDataReason.TX_UNKNOWN_FIELD,
       )
+    }
+  })
+
+  const requiredTopLevelGuard: RequiredTopLevelGuard = {
+    credential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+    },
+  }
+  const parseWithRequiredTopLevelGuards = (requiredTopLevelGuards: unknown) =>
+    parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {...shelleyBase, requiredTopLevelGuards} as Transaction,
+    })
+
+  it('parses required top-level guards in a transaction body', () => {
+    const datumHex = 'd87980'
+    const guards = [requiredTopLevelGuard, {...requiredTopLevelGuard, datumHex}]
+
+    const {tx} = parseWithRequiredTopLevelGuards(guards)
+
+    expect(
+      tx.requiredTopLevelGuards.map((guard) => guard.datumHex),
+    ).to.deep.equal([null, datumHex])
+  })
+
+  it('rejects malformed required top-level guards', () => {
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [{}, InvalidDataReason.REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY],
+      [[null], InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID],
+      [
+        [{...requiredTopLevelGuard, unknownField: 1}],
+        InvalidDataReason.TX_UNKNOWN_FIELD,
+      ],
+      [
+        [{...requiredTopLevelGuard, credential: null}],
+        InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL,
+      ],
+      [
+        [
+          {
+            credential: {
+              type: CredentialParamsType.KEY_HASH,
+              keyHashHex: '14c1',
+            },
+          },
+        ],
+        InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL,
+      ],
+      [
+        [{...requiredTopLevelGuard, datumHex: ''}],
+        InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+      ],
+      [
+        [{...requiredTopLevelGuard, datumHex: 'zz'}],
+        InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+      ],
+    ]
+    for (const [requiredTopLevelGuards, reason] of cases) {
+      expect(() =>
+        parseWithRequiredTopLevelGuards(requiredTopLevelGuards),
+      ).to.throw(reason)
     }
   })
 })

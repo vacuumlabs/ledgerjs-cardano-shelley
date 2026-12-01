@@ -1,12 +1,14 @@
 import {InvalidData} from '../errors'
 import {InvalidDataReason} from '../errors/invalidDataReason'
 import type {
+  HexString,
   ParsedSigningRequest,
   ParsedTransaction,
   ParsedTransactionOptions,
   ParsedCertificate,
   ParsedInput,
   ParsedRequiredSigner,
+  ParsedRequiredTopLevelGuard,
   ParsedVote,
   ParsedVoter,
   ParsedVoterVotes,
@@ -28,6 +30,7 @@ import type {
   TransactionOptions,
   Certificate,
   RequiredSigner,
+  RequiredTopLevelGuard,
   TxInput,
   Vote,
   Voter,
@@ -51,6 +54,7 @@ import {
   isArray,
   isObject,
   parseBIP32Path,
+  parseHexString,
   parseHexStringOfLength,
   parseInt64_str,
   parseBoolean,
@@ -62,7 +66,7 @@ import {
   parseCoin,
 } from '../utils/parse'
 import {parseCertificate} from './certificate'
-import {MAX_LOVELACE_SUPPLY_STR} from './constants'
+import {MAX_LOVELACE_SUPPLY_STR, UINT16_MAX} from './constants'
 import {parseNetwork} from './network'
 import {parseTokenBundle, parseTxOutput} from './output'
 import {parseTxAuxiliaryData} from './txAuxiliaryData'
@@ -273,6 +277,54 @@ function parseRequiredSigners(
   return requiredSigners.map((requiredSigner) =>
     parseRequiredSigner(requiredSigner),
   )
+}
+
+// The device reads a CBOR blob with a 16-bit length, and the length must not be 0
+function parseCborBlobHex(
+  value: unknown,
+  errMsg: InvalidDataReason,
+): HexString {
+  const hex = parseHexString(value, errMsg)
+  validate(hex.length > 0 && hex.length / 2 <= UINT16_MAX, errMsg)
+  return hex
+}
+
+function parseRequiredTopLevelGuard(
+  guard: RequiredTopLevelGuard,
+): ParsedRequiredTopLevelGuard {
+  validate(isObject(guard), InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID)
+  const {credential, datumHex: guardDatumHex, ...rest} = guard
+  // Reject an unknown field with a value, so that the device does not sign a
+  // guard without it.
+  const unknownFields: Record<string, never> = rest
+  validate(
+    Object.values(unknownFields).every((value) => value == null),
+    InvalidDataReason.TX_UNKNOWN_FIELD,
+  )
+  const datumHex =
+    guardDatumHex == null
+      ? null
+      : parseCborBlobHex(
+          guardDatumHex,
+          InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+        )
+  return {
+    credential: parseCredential(
+      credential,
+      InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL,
+    ),
+    datumHex,
+  }
+}
+
+function parseRequiredTopLevelGuards(
+  guards: Array<RequiredTopLevelGuard>,
+): ParsedRequiredTopLevelGuard[] {
+  validate(
+    isArray(guards),
+    InvalidDataReason.REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY,
+  )
+  return guards.map((guard) => parseRequiredTopLevelGuard(guard))
 }
 
 function parseReferenceInputs(inputs: Array<TxInput>): Array<ParsedInput> {
@@ -662,6 +714,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures: txVotingProcedures,
     treasury: txTreasury,
     donation: txDonation,
+    requiredTopLevelGuards: txRequiredTopLevelGuards,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -808,6 +861,12 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           InvalidDataReason.DONATION_NOT_VALID,
         )
 
+  // required top-level guards
+  // we can't check here, but guard map keys (credentials) should be in CBOR canonical ordering
+  const requiredTopLevelGuards = parseRequiredTopLevelGuards(
+    txRequiredTopLevelGuards ?? [],
+  )
+
   return {
     network,
     inputs,
@@ -830,6 +889,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures,
     treasury,
     donation,
+    requiredTopLevelGuards,
   }
 }
 
@@ -1200,6 +1260,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1305,6 +1371,12 @@ function validateTxForSigningMode(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       break
@@ -1416,6 +1488,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1523,6 +1601,12 @@ function validateTxForSigningMode(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       // a CIP-36 registration is signed with a staking key,
