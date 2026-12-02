@@ -2,6 +2,8 @@ import {InvalidData} from '../errors'
 import {InvalidDataReason} from '../errors/invalidDataReason'
 import type {
   HexString,
+  ParsedNetwork,
+  Uint64_str,
   ParsedSigningRequest,
   ParsedTransaction,
   ParsedTransactionOptions,
@@ -23,6 +25,7 @@ import {
   SCRIPT_DATA_HASH_LENGTH,
   CredentialType,
   TX_HASH_LENGTH,
+  TxBodyKind,
 } from '../types/internal'
 import type {
   SignTransactionRequest,
@@ -30,7 +33,9 @@ import type {
   TransactionOptions,
   Certificate,
   RequiredSigner,
+  NestedSubTransaction,
   RequiredTopLevelGuard,
+  SubTransaction,
   TxInput,
   Vote,
   Voter,
@@ -325,6 +330,74 @@ function parseRequiredTopLevelGuards(
     InvalidDataReason.REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY,
   )
   return guards.map((guard) => parseRequiredTopLevelGuard(guard))
+}
+
+// The parts of a sub-transaction except the body, which parseTransactionBody reads
+function parseNestedSubTransactionParts(
+  subTransaction: NestedSubTransaction,
+  topLevelTagCborSets: boolean,
+): {
+  txBody: SubTransaction
+  tagCborSets: boolean
+  witnessSetHex: HexString
+  auxiliaryDataHex: HexString | null
+} {
+  validate(isObject(subTransaction), InvalidDataReason.SUB_TRANSACTION_INVALID)
+  const {
+    body: txBody,
+    tagCborSets: txTagCborSets,
+    witnessSetHex: txWitnessSetHex,
+    auxiliaryDataHex: txAuxiliaryDataHex,
+    ...rest
+  } = subTransaction
+  // Reject an unknown field with a value, so that the device does not sign a
+  // body without it. Runtime values can have fields the type does not allow.
+  const unknownFields: Record<string, never> = rest
+  validate(
+    Object.values(unknownFields).every((value) => value == null),
+    InvalidDataReason.TX_UNKNOWN_FIELD,
+  )
+  validate(isObject(txBody), InvalidDataReason.SUB_TRANSACTION_INVALID)
+
+  return {
+    txBody,
+    tagCborSets:
+      txTagCborSets == null
+        ? topLevelTagCborSets
+        : parseBoolean(
+            txTagCborSets,
+            InvalidDataReason.SUB_TRANSACTION_INVALID_TAG_CBOR_SETS,
+          ),
+    witnessSetHex: parseCborBlobHex(
+      txWitnessSetHex,
+      InvalidDataReason.SUB_TRANSACTION_INVALID_WITNESS_SET,
+    ),
+    auxiliaryDataHex:
+      txAuxiliaryDataHex == null
+        ? null
+        : parseCborBlobHex(
+            txAuxiliaryDataHex,
+            InvalidDataReason.SUB_TRANSACTION_INVALID_AUXILIARY_DATA,
+          ),
+  }
+}
+
+// The rules for a sub-transaction body in a transaction body
+function validateNestedSubTransactionBody(
+  body: ParsedTransaction,
+  network: ParsedNetwork,
+): void {
+  // the device takes the network of a sub-transaction from the transaction
+  validate(
+    body.network.networkId === network.networkId &&
+      body.network.protocolMagic === network.protocolMagic,
+    InvalidDataReason.SUB_TRANSACTION_NETWORK_MISMATCH,
+  )
+  // the device has no APDU exchange for CIP-36 registration data in a sub-transaction
+  validate(
+    body.auxiliaryData?.type !== TxAuxiliaryDataType.CIP36_REGISTRATION,
+    InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
+  )
 }
 
 function parseReferenceInputs(inputs: Array<TxInput>): Array<ParsedInput> {
@@ -691,7 +764,25 @@ function inferSigningMode(
   throw new InvalidData(InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE)
 }
 
-export function parseTransaction(tx: Transaction): ParsedTransaction {
+// The fields that a sub-transaction body does not have are optional here,
+// so that both public types fit; the body kind decides which are allowed.
+type TransactionBody = SubTransaction &
+  Partial<
+    Pick<
+      Transaction,
+      | 'fee'
+      | 'collateralInputs'
+      | 'collateralOutput'
+      | 'totalCollateral'
+      | 'subTransactions'
+    >
+  >
+
+function parseTransactionBody(
+  tx: TransactionBody,
+  bodyKind: TxBodyKind,
+  tagCborSets = false,
+): ParsedTransaction {
   const {
     network: txNetwork,
     inputs: txInputs,
@@ -714,6 +805,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures: txVotingProcedures,
     treasury: txTreasury,
     donation: txDonation,
+    subTransactions: txSubTransactions,
     requiredTopLevelGuards: txRequiredTopLevelGuards,
     ...rest
   } = tx
@@ -736,7 +828,14 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
   const outputs = txOutputs.map((o) => parseTxOutput(o, txNetwork))
 
   // fee
-  const fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  const isSubTransaction = bodyKind === TxBodyKind.SUB_TRANSACTION
+  let fee: Uint64_str | null = null
+  if (isSubTransaction) {
+    validate(txFee == null, InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED)
+  } else {
+    validate(txFee != null, InvalidDataReason.FEE_INVALID)
+    fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  }
 
   //  ttl
   const ttl =
@@ -780,6 +879,22 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           SCRIPT_DATA_HASH_LENGTH,
           InvalidDataReason.SCRIPT_DATA_HASH_WRONG_LENGTH,
         )
+
+  // collateral fields
+  if (isSubTransaction) {
+    validate(
+      txCollateralInputs == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED,
+    )
+    validate(
+      txCollateralOutput == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED,
+    )
+    validate(
+      txTotalCollateral == null,
+      InvalidDataReason.SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED,
+    )
+  }
 
   // collateral inputs
   const collateralInputs = parseCollateralInputs(txCollateralInputs ?? [])
@@ -861,6 +976,28 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           InvalidDataReason.DONATION_NOT_VALID,
         )
 
+  // sub-transactions
+  if (isSubTransaction) {
+    validate(
+      txSubTransactions == null,
+      InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
+    )
+  }
+  validate(
+    isArray(txSubTransactions ?? []),
+    InvalidDataReason.SUB_TRANSACTIONS_NOT_ARRAY,
+  )
+  const subTransactions = (txSubTransactions ?? []).map((subTransaction) => {
+    const {txBody, ...blobs} = parseNestedSubTransactionParts(
+      subTransaction,
+      tagCborSets,
+    )
+    // a sub-transaction body has the transaction body fields, so this parser reads it
+    const body = parseTransactionBody(txBody, TxBodyKind.SUB_TRANSACTION)
+    validateNestedSubTransactionBody(body, network)
+    return {body, ...blobs}
+  })
+
   // required top-level guards
   // we can't check here, but guard map keys (credentials) should be in CBOR canonical ordering
   const requiredTopLevelGuards = parseRequiredTopLevelGuards(
@@ -889,8 +1026,16 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures,
     treasury,
     donation,
+    subTransactions,
     requiredTopLevelGuards,
   }
+}
+
+export function parseTransaction(
+  tx: Transaction,
+  tagCborSets = false,
+): ParsedTransaction {
+  return parseTransactionBody(tx, TxBodyKind.TRANSACTION, tagCborSets)
 }
 
 function parseTxOptions(
@@ -1683,7 +1828,8 @@ function validateTxForSigningMode(
 export function parseSignTransactionRequest(
   request: SignTransactionRequest,
 ): ParsedSigningRequest {
-  const tx = parseTransaction(request.tx)
+  const options = parseTxOptions(request.options)
+  const tx = parseTransaction(request.tx, options.tagCborSets)
   const additionalWitnessPaths = parseAdditionalWitnessPaths(
     request.additionalWitnessPaths ?? [],
   )
@@ -1691,7 +1837,6 @@ export function parseSignTransactionRequest(
     request.signingMode != null
       ? parseSigningMode(request.signingMode)
       : inferSigningMode(tx, additionalWitnessPaths)
-  const options = parseTxOptions(request.options)
 
   validateTxForSigningMode(tx, signingMode)
 

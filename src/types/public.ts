@@ -1443,6 +1443,11 @@ export type DeviceCompatibility = {
    */
   supportsRequiredSignersFormat: boolean
   /**
+   * Whether we support sub-transactions: signing a sub-transaction body and
+   * sub-transactions in a transaction body (app v9+)
+   */
+  supportsSubTransactions: boolean
+  /**
    * Whether we support required top-level guards in a transaction body (app v9+)
    */
   supportsRequiredTopLevelGuards: boolean
@@ -1957,10 +1962,54 @@ export type Transaction = {
    */
   donation?: bigint_like | null
   /**
+   * Sub-transactions.
+   */
+  subTransactions?: Array<NestedSubTransaction> | null
+  /**
    * Required top-level guards (if any).
    * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
    */
   requiredTopLevelGuards?: Array<RequiredTopLevelGuard> | null
+}
+
+/**
+ * Sub-transaction body: a transaction body without fee, collateral fields and
+ * sub-transactions.
+ * @category Basic types
+ */
+export type SubTransaction = Omit<
+  Transaction,
+  | 'fee'
+  | 'collateralInputs'
+  | 'collateralOutput'
+  | 'totalCollateral'
+  | 'subTransactions'
+>
+
+/**
+ * Sub-transaction in a transaction body.
+ * The device shows it, but it does not sign it.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type NestedSubTransaction = {
+  /**
+   * Sub-transaction body
+   */
+  body: SubTransaction
+  /**
+   * True if the sets in the sub-transaction body use tag 258, false otherwise.
+   * If not given, the value of tagCborSets in the transaction options is used.
+   */
+  tagCborSets?: boolean | null
+  /**
+   * CBOR of the sub-transaction witness set
+   */
+  witnessSetHex: string
+  /**
+   * CBOR of the sub-transaction auxiliary data (if any)
+   */
+  auxiliaryDataHex?: string | null
 }
 
 /**

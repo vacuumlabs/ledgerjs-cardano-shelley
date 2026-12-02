@@ -365,7 +365,7 @@ export type ParsedTransaction = {
   network: ParsedNetwork
   inputs: ParsedInput[]
   outputs: ParsedOutput[]
-  fee: Uint64_str
+  fee: Uint64_str | null // null only in a sub-transaction body
   ttl: Uint64_str | null
   certificates: ParsedCertificate[]
   withdrawals: ParsedWithdrawal[]
@@ -383,11 +383,25 @@ export type ParsedTransaction = {
   votingProcedures: ParsedVoterVotes[]
   treasury: Uint64_str | null
   donation: Uint64_str | null
+  subTransactions: ParsedNestedSubTransaction[]
   requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
+}
+
+export type ParsedNestedSubTransaction = {
+  body: ParsedTransaction
+  tagCborSets: boolean
+  witnessSetHex: HexString
+  auxiliaryDataHex: HexString | null
 }
 
 export type ParsedTransactionOptions = {
   tagCborSets: boolean
+}
+
+// tx.h: tx_body_kind_t
+export const enum TxBodyKind {
+  TRANSACTION = 0,
+  SUB_TRANSACTION = 1,
 }
 
 export type ParsedSigningRequest = {

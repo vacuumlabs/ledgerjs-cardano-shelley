@@ -17,8 +17,10 @@ import {
   CredentialParamsType,
   NativeScriptHashDisplayFormat,
   NativeScriptType,
+  RequiredSignersFormat,
   TransactionSigningMode,
   TxOutputDestinationType,
+  TxRequiredSignerType,
   VoterType,
   VoteOption,
 } from '../../src/types/public'
@@ -452,7 +454,12 @@ describe('request compatibility gating', () => {
     expect(first.done).to.equal(false)
   })
 
-  it('checks required top-level guard support before dispatch', () => {
+  it('checks sub-transaction and required top-level guard support before dispatch', () => {
+    const subTransactionBody = {
+      network: baseTx.network,
+      inputs: baseTx.inputs,
+      outputs: baseTx.outputs,
+    }
     const requiredTopLevelGuards: RequiredTopLevelGuard[] = [
       {
         credential: {
@@ -463,7 +470,35 @@ describe('request compatibility gating', () => {
       },
     ]
     const requests = [
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [{body: subTransactionBody, witnessSetHex: 'a0'}],
+        },
+      }),
       parseSignTransactionRequest({tx: {...baseTx, requiredTopLevelGuards}}),
+      // the credentials encoding in a sub-transaction body
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [
+            {
+              body: {
+                ...subTransactionBody,
+                requiredSigners: [
+                  {
+                    type: TxRequiredSignerType.SCRIPT_HASH,
+                    hashHex:
+                      '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+                  },
+                ],
+                requiredSignersFormat: RequiredSignersFormat.CREDENTIALS,
+              },
+              witnessSetHex: 'a0',
+            },
+          ],
+        },
+      }),
     ]
 
     for (const request of requests) {

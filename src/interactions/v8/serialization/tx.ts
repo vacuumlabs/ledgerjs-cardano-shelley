@@ -571,7 +571,9 @@ function serializeTxBodyRaw(tx: ParsedTransaction): Buffer[] {
     buffers.push(outputBytes)
   }
 
-  buffers.push(uint64_to_buf(tx.fee))
+  if (tx.fee != null) {
+    buffers.push(uint64_to_buf(tx.fee))
+  }
 
   if (tx.ttl != null) {
     buffers.push(uint64_to_buf(tx.ttl))

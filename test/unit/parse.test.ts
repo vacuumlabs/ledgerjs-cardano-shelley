@@ -1,5 +1,6 @@
 import {expect} from 'chai'
 
+import {Networks} from '../../src/Ada'
 import {InvalidDataReason} from '../../src/errors'
 import {parseCertificate} from '../../src/parsing/certificate'
 import {parseCVote} from '../../src/parsing/cVote'
@@ -8,9 +9,11 @@ import {parsePoolParams} from '../../src/parsing/poolRegistration'
 import {parseSignTransactionRequest} from '../../src/parsing/transaction'
 import type {
   NativeScript,
+  NestedSubTransaction,
   PoolRegistrationParams,
   PoolRetirementParams,
   RequiredTopLevelGuard,
+  SubTransaction,
   Transaction,
 } from '../../src/types/public'
 import {
@@ -27,7 +30,12 @@ import {assert} from '../../src/utils/assert'
 import {str_to_path} from '../../src/utils/address'
 import {isUintStr, parseInt64_str, parseUint64_str} from '../../src/utils/parse'
 import {int64_to_buf, uint64_to_buf} from '../../src/utils/serialize'
-import {shelleyBase} from '../integration/__fixtures__/txElements'
+import {testsCVoteRegistrationCIP36} from '../integration/__fixtures__/signTxCVote'
+import {
+  inputs,
+  outputs,
+  shelleyBase,
+} from '../integration/__fixtures__/txElements'
 
 type BasicParseTest = {
   signed: boolean
@@ -348,6 +356,115 @@ describe('advancedParseTest', () => {
     }
   })
 
+  const subTransactionBody: SubTransaction = {
+    network: shelleyBase.network,
+    inputs: shelleyBase.inputs,
+    outputs: shelleyBase.outputs,
+  }
+  const subTransaction: NestedSubTransaction = {
+    body: subTransactionBody,
+    witnessSetHex: 'a0',
+  }
+  // the public types forbid most of these values; JS callers can still send them
+  const parseWithSubTransactions = (subTransactions: unknown) =>
+    parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {...shelleyBase, subTransactions} as Transaction,
+    })
+
+  it('parses a sub-transaction in a transaction body', () => {
+    const [parsed] = parseWithSubTransactions([subTransaction]).tx
+      .subTransactions
+    expect(parsed.body.fee).to.equal(null)
+    expect(parsed.tagCborSets).to.equal(false)
+    expect(parsed.witnessSetHex).to.equal('a0')
+    expect(parsed.auxiliaryDataHex).to.equal(null)
+  })
+
+  it('rejects malformed sub-transactions', () => {
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [{}, InvalidDataReason.SUB_TRANSACTIONS_NOT_ARRAY],
+      [[null], InvalidDataReason.SUB_TRANSACTION_INVALID],
+      [
+        [{...subTransaction, body: null}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID,
+      ],
+      [
+        [{...subTransaction, unknownField: 1}],
+        InvalidDataReason.TX_UNKNOWN_FIELD,
+      ],
+      [
+        [{...subTransaction, tagCborSets: 1}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID_TAG_CBOR_SETS,
+      ],
+      [
+        [{...subTransaction, witnessSetHex: undefined}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID_WITNESS_SET,
+      ],
+      [
+        [{...subTransaction, witnessSetHex: ''}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID_WITNESS_SET,
+      ],
+      [
+        [{...subTransaction, auxiliaryDataHex: ''}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID_AUXILIARY_DATA,
+      ],
+      [
+        [
+          {
+            ...subTransaction,
+            body: {...subTransactionBody, network: Networks.Testnet},
+          },
+        ],
+        InvalidDataReason.SUB_TRANSACTION_NETWORK_MISMATCH,
+      ],
+      [
+        [
+          {
+            ...subTransaction,
+            body: {
+              ...subTransactionBody,
+              auxiliaryData: testsCVoteRegistrationCIP36[0].tx.auxiliaryData,
+            },
+          },
+        ],
+        InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
+      ],
+    ]
+    for (const [subTransactions, reason] of cases) {
+      expect(() => parseWithSubTransactions(subTransactions)).to.throw(reason)
+    }
+  })
+
+  it('rejects fields that a sub-transaction body does not have', () => {
+    const cases: Array<[Record<string, unknown>, InvalidDataReason]> = [
+      [{fee: 42}, InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED],
+      [
+        {collateralInputs: [inputs.utxoShelley]},
+        InvalidDataReason.SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED,
+      ],
+      [
+        {collateralOutput: outputs.externalByronMainnet},
+        InvalidDataReason.SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED,
+      ],
+      [
+        {totalCollateral: 10},
+        InvalidDataReason.SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED,
+      ],
+      [
+        {subTransactions: [subTransaction]},
+        InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+    ]
+    for (const [fields, reason] of cases) {
+      expect(() =>
+        parseWithSubTransactions([
+          {...subTransaction, body: {...subTransactionBody, ...fields}},
+        ]),
+      ).to.throw(reason)
+    }
+  })
+
   const requiredTopLevelGuard: RequiredTopLevelGuard = {
     credential: {
       type: CredentialParamsType.KEY_HASH,
@@ -360,15 +477,33 @@ describe('advancedParseTest', () => {
       tx: {...shelleyBase, requiredTopLevelGuards} as Transaction,
     })
 
-  it('parses required top-level guards in a transaction body', () => {
+  it('parses required top-level guards in a transaction body and a sub-transaction body', () => {
     const datumHex = 'd87980'
     const guards = [requiredTopLevelGuard, {...requiredTopLevelGuard, datumHex}]
 
-    const {tx} = parseWithRequiredTopLevelGuards(guards)
+    const {tx} = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...shelleyBase,
+        requiredTopLevelGuards: guards,
+        subTransactions: [
+          {
+            ...subTransaction,
+            body: {...subTransactionBody, requiredTopLevelGuards: guards},
+          },
+        ],
+      },
+    })
 
-    expect(
-      tx.requiredTopLevelGuards.map((guard) => guard.datumHex),
-    ).to.deep.equal([null, datumHex])
+    for (const parsedGuards of [
+      tx.requiredTopLevelGuards,
+      tx.subTransactions[0].body.requiredTopLevelGuards,
+    ]) {
+      expect(parsedGuards.map((guard) => guard.datumHex)).to.deep.equal([
+        null,
+        datumHex,
+      ])
+    }
   })
 
   it('rejects malformed required top-level guards', () => {

@@ -411,13 +411,6 @@ export function ensureSignTxRequestSupported(
     }
   }
 
-  if (
-    request.tx.requiredSignersFormat === RequiredSignersFormat.CREDENTIALS &&
-    !compatibility.supportsRequiredSignersFormat
-  ) {
-    unsupported(version, 'Guards in the credentials encoding')
-  }
-
   if (request.tx.includeNetworkId && !compatibility.supportsAlonzo) {
     unsupported(version, 'Network id in tx body')
   }
@@ -463,10 +456,33 @@ export function ensureSignTxRequestSupported(
   }
 
   if (
-    request.tx.requiredTopLevelGuards.length > 0 &&
+    request.tx.subTransactions.length > 0 &&
+    !compatibility.supportsSubTransactions
+  ) {
+    unsupported(version, 'Sub-transactions')
+  }
+
+  const bodies = [
+    request.tx,
+    ...request.tx.subTransactions.map(({body}) => body),
+  ]
+  if (
+    bodies.some((body) => body.requiredTopLevelGuards.length > 0) &&
     !compatibility.supportsRequiredTopLevelGuards
   ) {
     unsupported(version, 'Required top-level guards')
+  }
+
+  // the credentials encoding (and so the script hash guards) of each body,
+  // also of each sub-transaction body
+  if (
+    bodies.some(
+      (body) =>
+        body.requiredSignersFormat === RequiredSignersFormat.CREDENTIALS,
+    ) &&
+    !compatibility.supportsRequiredSignersFormat
+  ) {
+    unsupported(version, 'Guards in the credentials encoding')
   }
 
   const auxiliaryData = request.tx.auxiliaryData
