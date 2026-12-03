@@ -460,6 +460,11 @@ describe('request compatibility gating', () => {
       inputs: baseTx.inputs,
       outputs: baseTx.outputs,
     }
+    // an input of a sub-transaction in a transaction body has no path
+    const nestedSubTransactionBody = {
+      ...subTransactionBody,
+      inputs: baseTx.inputs.map((input) => ({...input, path: null})),
+    }
     const requiredTopLevelGuards: RequiredTopLevelGuard[] = [
       {
         credential: {
@@ -473,7 +478,9 @@ describe('request compatibility gating', () => {
       parseSignTransactionRequest({
         tx: {
           ...baseTx,
-          subTransactions: [{body: subTransactionBody, witnessSetHex: 'a0'}],
+          subTransactions: [
+            {body: nestedSubTransactionBody, witnessSetHex: 'a0'},
+          ],
         },
       }),
       parseSignTransactionRequest({tx: {...baseTx, requiredTopLevelGuards}}),
@@ -484,7 +491,7 @@ describe('request compatibility gating', () => {
           subTransactions: [
             {
               body: {
-                ...subTransactionBody,
+                ...nestedSubTransactionBody,
                 requiredSigners: [
                   {
                     type: TxRequiredSignerType.SCRIPT_HASH,
@@ -497,6 +504,21 @@ describe('request compatibility gating', () => {
               witnessSetHex: 'a0',
             },
           ],
+        },
+      }),
+      // the credentials encoding in a transaction body
+      parseSignTransactionRequest({
+        signingMode: TransactionSigningMode.PLUTUS_TRANSACTION,
+        tx: {
+          ...baseTx,
+          requiredSigners: [
+            {
+              type: TxRequiredSignerType.SCRIPT_HASH,
+              hashHex:
+                '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+            },
+          ],
+          requiredSignersFormat: RequiredSignersFormat.CREDENTIALS,
         },
       }),
     ]

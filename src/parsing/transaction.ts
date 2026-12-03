@@ -398,6 +398,43 @@ function validateNestedSubTransactionBody(
     body.auxiliaryData?.type !== TxAuxiliaryDataType.CIP36_REGISTRATION,
     InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
   )
+
+  // The device does not sign a sub-transaction body in a transaction body, so
+  // the signing mode rules do not apply to it. It has no pool registration and
+  // no paths in inputs, stake pool voters and pool retirement (see "Nested
+  // sub-transaction policy" in doc/tx.md of the Ledger app). The device shows
+  // the other paths, but it does not witness them.
+  validate(
+    body.certificates.every(
+      (certificate) =>
+        certificate.type !== CertificateType.STAKE_POOL_REGISTRATION,
+    ),
+    InvalidDataReason.SUB_TRANSACTION_POOL_REGISTRATION_NOT_ALLOWED,
+  )
+  // The device does not get input paths (an input is only a hash and an
+  // index), and the witnesses are gathered only from the transaction body,
+  // so the path would be dropped without a witness for it.
+  validate(
+    body.inputs.every((input) => input.path == null),
+    InvalidDataReason.SUB_TRANSACTION_INPUT_PATH_NOT_ALLOWED,
+  )
+  // the pool key is a path or a key hash; only the key hash is allowed
+  validate(
+    body.certificates.every(
+      (certificate) =>
+        certificate.type !== CertificateType.STAKE_POOL_RETIREMENT ||
+        certificate.poolCredential.type !== PoolKeyType.DEVICE_OWNED,
+    ),
+    InvalidDataReason.SUB_TRANSACTION_POOL_RETIREMENT_POOL_KEY_PATH_NOT_ALLOWED,
+  )
+  validate(
+    body.votingProcedures.every(
+      (voterVotes) => voterVotes.voter.type !== VoterType.STAKE_POOL_KEY_PATH,
+    ),
+    InvalidDataReason.SUB_TRANSACTION_STAKE_POOL_VOTER_PATH_NOT_ALLOWED,
+  )
+  // Own outputs are allowed in all signing modes. parseTxOutput already
+  // rejects an own output with a script payment part.
 }
 
 function parseReferenceInputs(inputs: Array<TxInput>): Array<ParsedInput> {
@@ -737,6 +774,8 @@ function inferSigningMode(
   }
 
   // Plutus signals are unambiguous and do not need witness-path inspection.
+  // The signing mode applies only to the transaction body, so the
+  // sub-transaction bodies in it are not signals.
   if (hasPlutusFields(tx)) {
     return TransactionSigningMode.PLUTUS_TRANSACTION
   }
@@ -1405,6 +1444,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
       // cannot have required top-level guards in the tx
       validate(
         tx.requiredTopLevelGuards.length === 0,
@@ -1516,6 +1561,12 @@ function validateTxForSigningMode(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
       // cannot have required top-level guards in the tx
@@ -1633,6 +1684,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
       // cannot have required top-level guards in the tx
       validate(
         tx.requiredTopLevelGuards.length === 0,
@@ -1748,6 +1805,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
       // cannot have required top-level guards in the tx
       validate(
         tx.requiredTopLevelGuards.length === 0,
@@ -1838,6 +1901,8 @@ export function parseSignTransactionRequest(
       ? parseSigningMode(request.signingMode)
       : inferSigningMode(tx, additionalWitnessPaths)
 
+  // the signing mode rules do not apply to the sub-transaction bodies;
+  // validateNestedSubTransactionBody has their rules
   validateTxForSigningMode(tx, signingMode)
 
   return {tx, signingMode, additionalWitnessPaths, options}

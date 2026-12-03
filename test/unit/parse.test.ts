@@ -17,20 +17,29 @@ import type {
   Transaction,
 } from '../../src/types/public'
 import {
+  AddressType,
   CertificateType,
   CredentialParamsType,
+  DRepParamsType,
   NativeScriptType,
   PoolKeyType,
   PoolOwnerType,
   PoolRewardAccountType,
   RelayType,
+  RequiredSignersFormat,
   TransactionSigningMode,
+  TxOutputDestinationType,
+  TxRequiredSignerType,
+  VoteOption,
+  VoterType,
 } from '../../src/types/public'
+import {RequiredSignerType} from '../../src/types/internal'
 import {assert} from '../../src/utils/assert'
 import {str_to_path} from '../../src/utils/address'
 import {isUintStr, parseInt64_str, parseUint64_str} from '../../src/utils/parse'
 import {int64_to_buf, uint64_to_buf} from '../../src/utils/serialize'
 import {testsCVoteRegistrationCIP36} from '../integration/__fixtures__/signTxCVote'
+import {poolRegistrationOwnerTestCases} from '../integration/__fixtures__/signTxPoolRegistration'
 import {
   inputs,
   outputs,
@@ -356,9 +365,42 @@ describe('advancedParseTest', () => {
     }
   })
 
+  it('rejects an invalid required signers format and a script hash without the credentials encoding', () => {
+    const requiredSigners = [
+      {
+        type: TxRequiredSignerType.SCRIPT_HASH,
+        hashHex: '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+      },
+    ]
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [
+        undefined,
+        InvalidDataReason.REQUIRED_SIGNERS_SCRIPT_HASH_WITHOUT_CREDENTIALS,
+      ],
+      [
+        RequiredSignersFormat.KEY_HASHES,
+        InvalidDataReason.REQUIRED_SIGNERS_SCRIPT_HASH_WITHOUT_CREDENTIALS,
+      ],
+      [2, InvalidDataReason.REQUIRED_SIGNERS_FORMAT_INVALID],
+    ]
+    for (const [requiredSignersFormat, reason] of cases) {
+      expect(() =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.PLUTUS_TRANSACTION,
+          tx: {
+            ...shelleyBase,
+            requiredSigners,
+            requiredSignersFormat,
+          } as Transaction,
+        }),
+      ).to.throw(reason)
+    }
+  })
+
   const subTransactionBody: SubTransaction = {
     network: shelleyBase.network,
-    inputs: shelleyBase.inputs,
+    // an input of a sub-transaction in a transaction body has no path
+    inputs: [{...inputs.utxoShelley, path: null}],
     outputs: shelleyBase.outputs,
   }
   const subTransaction: NestedSubTransaction = {
@@ -379,6 +421,79 @@ describe('advancedParseTest', () => {
     expect(parsed.tagCborSets).to.equal(false)
     expect(parsed.witnessSetHex).to.equal('a0')
     expect(parsed.auxiliaryDataHex).to.equal(null)
+  })
+
+  it('takes tagCborSets of a sub-transaction from the transaction unless it has its own', () => {
+    for (const tagCborSets of [true, false]) {
+      const {tx} = parseSignTransactionRequest({
+        signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+        options: {tagCborSets},
+        tx: {
+          ...shelleyBase,
+          subTransactions: [
+            subTransaction,
+            {...subTransaction, tagCborSets: !tagCborSets},
+          ],
+        },
+      })
+      expect(tx.subTransactions.map((sub) => sub.tagCborSets)).to.deep.equal([
+        tagCborSets,
+        !tagCborSets,
+      ])
+    }
+  })
+
+  it('accepts the credentials encoding in a sub-transaction body', () => {
+    // the transaction body keeps the key hashes encoding
+    const requiredSigners = [
+      {
+        type: TxRequiredSignerType.HASH,
+        hashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+      },
+      {
+        type: TxRequiredSignerType.SCRIPT_HASH,
+        hashHex: '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+      },
+    ] as const
+    const {tx} = parseWithSubTransactions([
+      {
+        ...subTransaction,
+        body: {
+          ...subTransactionBody,
+          requiredSigners,
+          requiredSignersFormat: RequiredSignersFormat.CREDENTIALS,
+        },
+      },
+    ])
+    expect(tx.requiredSignersFormat).to.equal(RequiredSignersFormat.KEY_HASHES)
+    const [{body}] = tx.subTransactions
+    expect(body.requiredSignersFormat).to.equal(
+      RequiredSignersFormat.CREDENTIALS,
+    )
+    expect(body.requiredSigners.map((signer) => signer.type)).to.deep.equal([
+      RequiredSignerType.HASH,
+      RequiredSignerType.SCRIPT_HASH,
+    ])
+
+    // a path is accepted in the credentials encoding
+    const [{body: bodyWithPath}] = parseWithSubTransactions([
+      {
+        ...subTransaction,
+        body: {
+          ...subTransactionBody,
+          requiredSigners: [
+            {
+              type: TxRequiredSignerType.PATH,
+              path: str_to_path("1852'/1815'/0'/2/0"),
+            },
+          ],
+          requiredSignersFormat: RequiredSignersFormat.CREDENTIALS,
+        },
+      },
+    ]).tx.subTransactions
+    expect(
+      bodyWithPath.requiredSigners.map((signer) => signer.type),
+    ).to.deep.equal([RequiredSignerType.PATH])
   })
 
   it('rejects malformed sub-transactions', () => {
@@ -409,15 +524,18 @@ describe('advancedParseTest', () => {
         [{...subTransaction, auxiliaryDataHex: ''}],
         InvalidDataReason.SUB_TRANSACTION_INVALID_AUXILIARY_DATA,
       ],
+      // longer than the 16-bit length that the device reads
       [
-        [
-          {
-            ...subTransaction,
-            body: {...subTransactionBody, network: Networks.Testnet},
-          },
-        ],
-        InvalidDataReason.SUB_TRANSACTION_NETWORK_MISMATCH,
+        [{...subTransaction, witnessSetHex: 'a0'.repeat(65536)}],
+        InvalidDataReason.SUB_TRANSACTION_INVALID_WITNESS_SET,
       ],
+      ...[
+        {...shelleyBase.network, networkId: Networks.Testnet.networkId},
+        {...shelleyBase.network, protocolMagic: Networks.Testnet.protocolMagic},
+      ].map((network): [unknown, InvalidDataReason] => [
+        [{...subTransaction, body: {...subTransactionBody, network}}],
+        InvalidDataReason.SUB_TRANSACTION_NETWORK_MISMATCH,
+      ]),
       [
         [
           {
@@ -454,6 +572,180 @@ describe('advancedParseTest', () => {
       [
         {subTransactions: [subTransaction]},
         InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+    ]
+    for (const [fields, reason] of cases) {
+      expect(() =>
+        parseWithSubTransactions([
+          {...subTransaction, body: {...subTransactionBody, ...fields}},
+        ]),
+      ).to.throw(reason)
+    }
+  })
+
+  const stakingPath = str_to_path("1852'/1815'/0'/2/0")
+  const keyPathCredential = {
+    type: CredentialParamsType.KEY_PATH,
+    keyPath: stakingPath,
+  } as const
+  const vote = {
+    govActionId: {
+      txHashHex:
+        '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b7',
+      govActionIndex: 4,
+    },
+    votingProcedure: {vote: VoteOption.NO},
+  }
+
+  it('accepts own key paths in a sub-transaction body', () => {
+    // the device shows these paths, but it does not witness them
+    const [{body}] = parseWithSubTransactions([
+      {
+        ...subTransaction,
+        body: {
+          ...subTransactionBody,
+          certificates: [
+            {
+              type: CertificateType.STAKE_REGISTRATION_CONWAY,
+              params: {stakeCredential: keyPathCredential, deposit: 2000000},
+            },
+            {
+              type: CertificateType.VOTE_DELEGATION,
+              params: {
+                stakeCredential: keyPathCredential,
+                dRep: {
+                  type: DRepParamsType.KEY_PATH,
+                  keyPath: str_to_path("1852'/1815'/0'/3/0"),
+                },
+              },
+            },
+            {
+              type: CertificateType.AUTHORIZE_COMMITTEE_HOT,
+              params: {
+                coldCredential: {
+                  type: CredentialParamsType.KEY_PATH,
+                  keyPath: str_to_path("1852'/1815'/0'/4/0"),
+                },
+                hotCredential: {
+                  type: CredentialParamsType.KEY_PATH,
+                  keyPath: str_to_path("1852'/1815'/0'/5/0"),
+                },
+              },
+            },
+            {
+              type: CertificateType.RESIGN_COMMITTEE_COLD,
+              params: {
+                coldCredential: {
+                  type: CredentialParamsType.KEY_PATH,
+                  keyPath: str_to_path("1852'/1815'/0'/4/0"),
+                },
+              },
+            },
+            {
+              type: CertificateType.DREP_REGISTRATION,
+              params: {
+                dRepCredential: {
+                  type: CredentialParamsType.KEY_PATH,
+                  keyPath: str_to_path("1852'/1815'/0'/3/0"),
+                },
+                deposit: 10,
+              },
+            },
+          ],
+          withdrawals: [{stakeCredential: keyPathCredential, amount: 1000}],
+          votingProcedures: [
+            {
+              voter: {
+                type: VoterType.COMMITTEE_KEY_PATH,
+                keyPath: str_to_path("1852'/1815'/0'/5/0"),
+              },
+              votes: [vote],
+            },
+            {
+              voter: {
+                type: VoterType.DREP_KEY_PATH,
+                keyPath: str_to_path("1852'/1815'/0'/3/0"),
+              },
+              votes: [vote],
+            },
+          ],
+          requiredSigners: [
+            {type: TxRequiredSignerType.PATH, path: stakingPath},
+          ],
+          requiredTopLevelGuards: [{credential: keyPathCredential}],
+        },
+      },
+    ]).tx.subTransactions
+    expect(body.certificates).to.have.length(5)
+    expect(body.withdrawals).to.have.length(1)
+    expect(body.votingProcedures).to.have.length(2)
+    expect(body.requiredSigners.map((signer) => signer.type)).to.deep.equal([
+      RequiredSignerType.PATH,
+    ])
+    expect(body.requiredTopLevelGuards).to.have.length(1)
+  })
+
+  it('rejects input, stake pool voter and pool retirement paths and pool registration in a sub-transaction body', () => {
+    const cases: Array<[Record<string, unknown>, InvalidDataReason]> = [
+      [
+        {inputs: [inputs.utxoShelley]},
+        InvalidDataReason.SUB_TRANSACTION_INPUT_PATH_NOT_ALLOWED,
+      ],
+      [
+        {
+          certificates: [poolRegistrationOwnerTestCases[0].tx.certificates![0]],
+        },
+        InvalidDataReason.SUB_TRANSACTION_POOL_REGISTRATION_NOT_ALLOWED,
+      ],
+      [
+        {
+          certificates: [
+            {
+              type: CertificateType.STAKE_POOL_RETIREMENT,
+              params: {
+                poolKeyPath: str_to_path("1853'/1815'/0'/0'"),
+                retirementEpoch: 10,
+              },
+            },
+          ],
+        },
+        InvalidDataReason.SUB_TRANSACTION_POOL_RETIREMENT_POOL_KEY_PATH_NOT_ALLOWED,
+      ],
+      [
+        {
+          votingProcedures: [
+            {
+              voter: {
+                type: VoterType.STAKE_POOL_KEY_PATH,
+                keyPath: str_to_path("1853'/1815'/0'/0'"),
+              },
+              votes: [vote],
+            },
+          ],
+        },
+        InvalidDataReason.SUB_TRANSACTION_STAKE_POOL_VOTER_PATH_NOT_ALLOWED,
+      ],
+      [
+        {
+          outputs: [
+            {
+              destination: {
+                type: TxOutputDestinationType.DEVICE_OWNED,
+                params: {
+                  type: AddressType.BASE_PAYMENT_SCRIPT_STAKE_KEY,
+                  params: {
+                    spendingScriptHashHex:
+                      '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+                    stakingPath,
+                  },
+                },
+              },
+              amount: 1000000,
+            },
+          ],
+        },
+        // an own output with a script payment part is rejected in every body
+        InvalidDataReason.OUTPUT_INVALID_ADDRESS_PARAMS,
       ],
     ]
     for (const [fields, reason] of cases) {

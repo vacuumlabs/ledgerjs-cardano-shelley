@@ -2016,6 +2016,7 @@ export type NestedSubTransaction = {
  * Mode in which we want to sign the transaction.
  * Ledger hardware app has certain limitations and it cannot sign arbitrary combination of all transaction features.
  * The mode specifies which use-case the user wants to use and triggers additional validation on `tx` field.
+ * The mode applies to the transaction body only, not to the sub-transaction bodies in it (see [[NestedSubTransaction]]).
  * @see [[Transaction]]
  * @see [[SigningRequest]]
  * @category Basic types
