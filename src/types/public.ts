@@ -1941,6 +1941,15 @@ export type Transaction = {
 }
 
 /**
+ * Sub-transaction body: a transaction body without fee and collateral fields.
+ * @category Basic types
+ */
+export type SubTransaction = Omit<
+  Transaction,
+  'fee' | 'collateralInputs' | 'collateralOutput' | 'totalCollateral'
+>
+
+/**
  * Mode in which we want to sign the transaction.
  * Ledger hardware app has certain limitations and it cannot sign arbitrary combination of all transaction features.
  * The mode specifies which use-case the user wants to use and triggers additional validation on `tx` field.

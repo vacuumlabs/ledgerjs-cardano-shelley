@@ -359,7 +359,7 @@ export type ParsedTransaction = {
   network: ParsedNetwork
   inputs: ParsedInput[]
   outputs: ParsedOutput[]
-  fee: Uint64_str
+  fee: Uint64_str | null // null only in a sub-transaction body
   ttl: Uint64_str | null
   certificates: ParsedCertificate[]
   withdrawals: ParsedWithdrawal[]

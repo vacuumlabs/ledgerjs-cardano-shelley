@@ -1,6 +1,7 @@
 import {InvalidData} from '../errors'
 import {InvalidDataReason} from '../errors/invalidDataReason'
 import type {
+  Uint64_str,
   ParsedSigningRequest,
   ParsedTransaction,
   ParsedTransactionOptions,
@@ -31,6 +32,7 @@ import type {
   Certificate,
   RequiredSigner,
   RequiredTopLevelGuard,
+  SubTransaction,
   TxInput,
   Vote,
   Voter,
@@ -669,7 +671,20 @@ function inferSigningMode(
   throw new InvalidData(InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE)
 }
 
-export function parseTransaction(tx: Transaction): ParsedTransaction {
+// The fields that a sub-transaction body does not have are optional here,
+// so that both public types fit; the body kind decides which are allowed.
+type TransactionBody = SubTransaction &
+  Partial<
+    Pick<
+      Transaction,
+      'fee' | 'collateralInputs' | 'collateralOutput' | 'totalCollateral'
+    >
+  >
+
+function parseTransactionBody(
+  tx: TransactionBody,
+  bodyKind: TxBodyKind,
+): ParsedTransaction {
   const {
     network: txNetwork,
     inputs: txInputs,
@@ -713,7 +728,14 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
   const outputs = txOutputs.map((o) => parseTxOutput(o, txNetwork))
 
   // fee
-  const fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  const isSubTransaction = bodyKind === TxBodyKind.SUB_TRANSACTION
+  let fee: Uint64_str | null = null
+  if (isSubTransaction) {
+    validate(txFee == null, InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED)
+  } else {
+    validate(txFee != null, InvalidDataReason.FEE_INVALID)
+    fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  }
 
   //  ttl
   const ttl =
@@ -757,6 +779,22 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           SCRIPT_DATA_HASH_LENGTH,
           InvalidDataReason.SCRIPT_DATA_HASH_WRONG_LENGTH,
         )
+
+  // collateral fields
+  if (isSubTransaction) {
+    validate(
+      txCollateralInputs == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED,
+    )
+    validate(
+      txCollateralOutput == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED,
+    )
+    validate(
+      txTotalCollateral == null,
+      InvalidDataReason.SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED,
+    )
+  }
 
   // collateral inputs
   const collateralInputs = parseCollateralInputs(txCollateralInputs ?? [])
@@ -847,6 +885,10 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     donation,
     requiredTopLevelGuards,
   }
+}
+
+export function parseTransaction(tx: Transaction): ParsedTransaction {
+  return parseTransactionBody(tx, TxBodyKind.TRANSACTION)
 }
 
 function parseTxOptions(

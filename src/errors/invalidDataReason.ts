@@ -166,6 +166,11 @@ export enum InvalidDataReason {
 
   DONATION_NOT_VALID = 'treasury donation not valid',
 
+  SUB_TRANSACTION_FEE_NOT_ALLOWED = 'fee not allowed in a sub-transaction body',
+  SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED = 'collateral inputs not allowed in a sub-transaction body',
+  SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED = 'collateral output not allowed in a sub-transaction body',
+  SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED = 'total collateral not allowed in a sub-transaction body',
+
   REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY = 'required top-level guards not an array',
   REQUIRED_TOP_LEVEL_GUARD_INVALID = 'invalid required top-level guard object',
   REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL = 'invalid required top-level guard credential',
