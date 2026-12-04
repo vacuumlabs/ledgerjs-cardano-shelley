@@ -659,6 +659,30 @@ function inferOrdinaryOrMultisigFromTx(
   return mode
 }
 
+function inferOrdinaryOrMultisigFromBodies(
+  bodies: ParsedTransaction[],
+):
+  | TransactionSigningMode.ORDINARY_TRANSACTION
+  | TransactionSigningMode.MULTISIG_TRANSACTION
+  | null {
+  let mode:
+    | TransactionSigningMode.ORDINARY_TRANSACTION
+    | TransactionSigningMode.MULTISIG_TRANSACTION
+    | null = null
+  for (const body of bodies) {
+    const bodyMode = inferOrdinaryOrMultisigFromTx(body)
+    if (bodyMode == null) {
+      continue
+    }
+    // All bodies must agree on a unique ordinary-vs-multisig interpretation.
+    if (mode != null && mode !== bodyMode) {
+      throw new InvalidData(InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE)
+    }
+    mode = bodyMode
+  }
+  return mode
+}
+
 function inferOrdinaryOrMultisigFromWitnessPaths(
   additionalWitnessPaths: ValidBIP32Path[],
 ):
@@ -715,12 +739,16 @@ function inferSigningMode(
     return poolRetirementMode
   }
 
+  // The signing mode applies to the transaction body and to each
+  // sub-transaction body, so the generic modes consider all of them.
+  const bodies = [tx, ...tx.subTransactions.map(({body}) => body)]
+
   // Plutus signals are unambiguous and do not need witness-path inspection.
-  if (hasPlutusFields(tx)) {
+  if (bodies.some(hasPlutusFields)) {
     return TransactionSigningMode.PLUTUS_TRANSACTION
   }
 
-  const txMode = inferOrdinaryOrMultisigFromTx(tx)
+  const txMode = inferOrdinaryOrMultisigFromBodies(bodies)
   const witnessMode = inferOrdinaryOrMultisigFromWitnessPaths(
     additionalWitnessPaths,
   )
