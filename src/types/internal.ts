@@ -388,8 +388,15 @@ export type ParsedTransactionOptions = {
   tagCborSets: boolean
 }
 
+// tx.h: tx_body_kind_t
+export const enum TxBodyKind {
+  TRANSACTION = 0,
+  SUB_TRANSACTION = 1,
+}
+
 export type ParsedSigningRequest = {
   tx: ParsedTransaction
+  bodyKind: TxBodyKind
   signingMode: TransactionSigningMode
   additionalWitnessPaths: ValidBIP32Path[]
   options: ParsedTransactionOptions

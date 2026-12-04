@@ -22,6 +22,7 @@ import {
   SCRIPT_DATA_HASH_LENGTH,
   CredentialType,
   TX_HASH_LENGTH,
+  TxBodyKind,
 } from '../types/internal'
 import type {
   SignTransactionRequest,
@@ -1619,5 +1620,11 @@ export function parseSignTransactionRequest(
       unreachable(signingMode)
   }
 
-  return {tx, signingMode, additionalWitnessPaths, options}
+  return {
+    tx,
+    bodyKind: TxBodyKind.TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
 }
