@@ -1934,6 +1934,10 @@ export type Transaction = {
    */
   donation?: bigint_like | null
   /**
+   * Sub-transactions.
+   */
+  subTransactions?: Array<NestedSubTransaction> | null
+  /**
    * Required top-level guards (if any).
    * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
    */
@@ -1941,13 +1945,44 @@ export type Transaction = {
 }
 
 /**
- * Sub-transaction body: a transaction body without fee and collateral fields.
+ * Sub-transaction body: a transaction body without fee, collateral fields and
+ * sub-transactions.
  * @category Basic types
  */
 export type SubTransaction = Omit<
   Transaction,
-  'fee' | 'collateralInputs' | 'collateralOutput' | 'totalCollateral'
+  | 'fee'
+  | 'collateralInputs'
+  | 'collateralOutput'
+  | 'totalCollateral'
+  | 'subTransactions'
 >
+
+/**
+ * Sub-transaction in a transaction body.
+ * The device shows the sub-transaction body and includes the whole
+ * sub-transaction in the transaction hash, but it does not sign it.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type NestedSubTransaction = {
+  /**
+   * Sub-transaction body
+   */
+  body: SubTransaction
+  /**
+   * True if the sets in the sub-transaction body use tag 258; false or not given otherwise
+   */
+  tagCborSets?: boolean | null
+  /**
+   * CBOR of the sub-transaction witness set
+   */
+  witnessSetHex: string
+  /**
+   * CBOR of the sub-transaction auxiliary data (if any)
+   */
+  auxiliaryDataHex?: string | null
+}
 
 /**
  * Mode in which we want to sign the transaction.

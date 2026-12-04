@@ -166,6 +166,14 @@ export enum InvalidDataReason {
 
   DONATION_NOT_VALID = 'treasury donation not valid',
 
+  SUB_TRANSACTIONS_NOT_ARRAY = 'sub-transactions not an array',
+  SUB_TRANSACTION_INVALID = 'invalid sub-transaction object',
+  SUB_TRANSACTION_INVALID_TAG_CBOR_SETS = 'invalid tagCborSets in a sub-transaction',
+  SUB_TRANSACTION_INVALID_WITNESS_SET = 'invalid sub-transaction witness set',
+  SUB_TRANSACTION_INVALID_AUXILIARY_DATA = 'invalid sub-transaction auxiliary data',
+  SUB_TRANSACTION_NETWORK_MISMATCH = 'sub-transaction network differs from the transaction network',
+  SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED = 'CIP-36 registration not allowed in a sub-transaction in a transaction body',
+  SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in a sub-transaction body',
   SUB_TRANSACTION_FEE_NOT_ALLOWED = 'fee not allowed in a sub-transaction body',
   SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED = 'collateral inputs not allowed in a sub-transaction body',
   SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED = 'collateral output not allowed in a sub-transaction body',
