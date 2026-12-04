@@ -1002,19 +1002,10 @@ function parseTxOptions(
   }
 }
 
-export function parseSignTransactionRequest(
-  request: SignTransactionRequest,
-): ParsedSigningRequest {
-  const tx = parseTransaction(request.tx)
-  const additionalWitnessPaths = parseAdditionalWitnessPaths(
-    request.additionalWitnessPaths ?? [],
-  )
-  const signingMode =
-    request.signingMode != null
-      ? parseSigningMode(request.signingMode)
-      : inferSigningMode(tx, additionalWitnessPaths)
-  const options = parseTxOptions(request.options)
-
+function validateTxForSigningMode(
+  tx: ParsedTransaction,
+  signingMode: TransactionSigningMode,
+): void {
   // Additional restrictions based on signing mode
   switch (signingMode) {
     case TransactionSigningMode.ORDINARY_TRANSACTION: {
@@ -1757,6 +1748,26 @@ export function parseSignTransactionRequest(
 
     default:
       unreachable(signingMode)
+  }
+}
+
+export function parseSignTransactionRequest(
+  request: SignTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransaction(request.tx)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  // the device applies the signing mode rules also to each sub-transaction body
+  validateTxForSigningMode(tx, signingMode)
+  for (const subTransaction of tx.subTransactions) {
+    validateTxForSigningMode(subTransaction.body, signingMode)
   }
 
   return {
