@@ -1355,6 +1355,18 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1460,6 +1472,18 @@ function validateTxForSigningMode(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       break
@@ -1571,6 +1595,18 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1678,6 +1714,18 @@ function validateTxForSigningMode(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       // a CIP-36 registration is signed with a staking key,
