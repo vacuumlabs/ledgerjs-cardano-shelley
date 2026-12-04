@@ -13,6 +13,7 @@ import {
   alonzoTrezorRawTxHex,
   babbageOrdinaryExpectedChunkApdusHex,
   babbageOrdinaryExpectedInitApduHex,
+  babbageOrdinaryExpectedV9InitApduHex,
   babbageOrdinaryExpectedWitnessApdusHex,
   babbageOrdinaryExpectedWitnessPaths,
   babbageOrdinaryRawTxHex,
@@ -47,6 +48,7 @@ import {
   serializeBuiltInitApduHex,
   serializeBuiltWitnessApdusHex,
   v8AppVersion,
+  v9AppVersion,
 } from '../__fixtures__/v8/signTx'
 import {testsCVoteRegistrationCIP36} from '../../../test/integration/__fixtures__/signTxCVote'
 
@@ -168,6 +170,16 @@ describe('v8 signTx', () => {
     expect(
       serializeBuiltWitnessApdusHex(babbageOrdinaryExpectedWitnessPaths),
     ).to.deep.equal(babbageOrdinaryExpectedWitnessApdusHex)
+  })
+
+  it('builds the v9 Babbage ordinary init APDU with the body kind and the sub-transaction and guard counts', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedBabbageOrdinarySignTxRequest,
+        babbageOrdinaryExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(babbageOrdinaryExpectedV9InitApduHex)
   })
 
   it('builds the CIP36 vote-key-hex APDUs like the Python fixture', () => {

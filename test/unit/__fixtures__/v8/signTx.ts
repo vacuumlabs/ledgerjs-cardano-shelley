@@ -85,12 +85,18 @@ function buildInitApduHex(params: {
   includeDonation: boolean
   numWitnesses: number
   rawTxHex: string
+  v9?: {
+    bodyKind: number
+    numSubTransactions: number
+    numRequiredTopLevelGuards: number
+  }
 }) {
   const payloadHex = [
     u64Hex(BigInt(0)),
     u8Hex(params.networkId),
     u32Hex(params.protocolMagic),
     signingModeHex(params.signingMode),
+    params.v9 != null ? u8Hex(params.v9.bodyKind) : '',
     u16Hex(params.numInputs),
     u16Hex(params.numOutputs),
     u8Hex(params.includeTtl ? 2 : 1),
@@ -113,6 +119,8 @@ function buildInitApduHex(params: {
     u16Hex(params.numVoters),
     u8Hex(params.includeTreasury ? 2 : 1),
     u8Hex(params.includeDonation ? 2 : 1),
+    params.v9 != null ? u16Hex(params.v9.numSubTransactions) : '',
+    params.v9 != null ? u16Hex(params.v9.numRequiredTopLevelGuards) : '',
     u16Hex(params.numWitnesses),
     u16Hex(params.rawTxHex.length / 2),
   ].join('')
@@ -287,7 +295,7 @@ export const babbagePlutusExpectedInitApduHex = buildInitApduHex({
   rawTxHex: babbagePlutusRawTxHex,
 })
 
-export const babbageOrdinaryExpectedInitApduHex = buildInitApduHex({
+const babbageOrdinaryInitParams = {
   networkId: 1,
   protocolMagic: 764824073,
   signingMode:
@@ -314,6 +322,15 @@ export const babbageOrdinaryExpectedInitApduHex = buildInitApduHex({
   includeDonation: false,
   numWitnesses: 1,
   rawTxHex: babbageOrdinaryRawTxHex,
+}
+
+export const babbageOrdinaryExpectedInitApduHex = buildInitApduHex(
+  babbageOrdinaryInitParams,
+)
+
+export const babbageOrdinaryExpectedV9InitApduHex = buildInitApduHex({
+  ...babbageOrdinaryInitParams,
+  v9: {bodyKind: 0, numSubTransactions: 0, numRequiredTopLevelGuards: 0},
 })
 
 export const cip36VoteKeyHexExpectedInitApduHex = buildInitApduHex({
@@ -427,6 +444,13 @@ export const cip36DelegationsExpectedWitnessPaths = [
 
 export const v8AppVersion: Version = {
   major: 8,
+  minor: 0,
+  patch: 0,
+  flags: {isDebug: false, isAppXS: false},
+}
+
+export const v9AppVersion: Version = {
+  major: 9,
   minor: 0,
   patch: 0,
   flags: {isDebug: false, isAppXS: false},
