@@ -16,6 +16,7 @@ import type {
   ParsedPoolOwner,
   ParsedPoolRelay,
   ParsedPoolRewardAccount,
+  ParsedNestedSubTransaction,
   ParsedRequiredSigner,
   ParsedRequiredTopLevelGuard,
   ParsedSigningRequest,
@@ -39,6 +40,7 @@ import {
   TxAuxiliaryDataType,
   TxOutputDestinationType,
   TransactionSigningMode,
+  TxBodyKind,
 } from '../../../types/internal'
 import {
   CIP36VoteRegistrationFormat,
@@ -101,12 +103,16 @@ function serializeSigningMode(signingMode: TransactionSigningMode): Buffer {
   return uint8_to_buf(value as Uint8_t)
 }
 
-function serializeTxOptions(request: ParsedSigningRequest): Buffer {
+function serializeOptionFlags(tagCborSets: boolean): Buffer {
   let optionFlags = 0
-  if (request.options.tagCborSets) {
+  if (tagCborSets) {
     optionFlags += 1
   }
   return uint64Number_to_buf(optionFlags)
+}
+
+function serializeTxOptions(request: ParsedSigningRequest): Buffer {
+  return serializeOptionFlags(request.options.tagCborSets)
 }
 
 function serializeCount16(count: number): Buffer {
@@ -556,7 +562,7 @@ function serializeVoter(voter: ParsedVoter): Buffer {
   }
 }
 
-// The raw fields up to the donation
+// The raw fields up to the donation, common to the transaction body and a sub-transaction body
 function serializeTxBodyRaw(tx: ParsedTransaction): Buffer[] {
   const buffers: Buffer[] = []
 
@@ -654,6 +660,62 @@ function serializeTxBodyRaw(tx: ParsedTransaction): Buffer[] {
   return buffers
 }
 
+// The body fields up to the donation: app parse_tx_body_params.
+// The required signers format is in every body of an app that supports it,
+// also in each sub-transaction body.
+function serializeTxBodyParams(
+  tx: ParsedTransaction,
+  includeRequiredSignersFormat: boolean,
+): Buffer {
+  const includeAuxiliaryData = tx.auxiliaryData != null
+  const auxiliaryDataType =
+    tx.auxiliaryData?.type === TxAuxiliaryDataType.ARBITRARY_HASH
+      ? AuxDataType.ARBITRARY_HASH
+      : tx.auxiliaryData?.type === TxAuxiliaryDataType.CIP36_REGISTRATION
+        ? AuxDataType.CVOTE_REGISTRATION
+        : null
+  const auxiliaryDataHash =
+    tx.auxiliaryData?.type === TxAuxiliaryDataType.ARBITRARY_HASH
+      ? tx.auxiliaryData.hashHex
+      : null
+
+  return Buffer.concat([
+    serializeCount16(tx.inputs.length),
+    serializeCount16(tx.outputs.length),
+    serializeIncluded(tx.ttl != null),
+    serializeCount16(tx.certificates.length),
+    serializeCount16(tx.withdrawals.length),
+    serializeIncluded(includeAuxiliaryData),
+    includeAuxiliaryData && auxiliaryDataType != null
+      ? u8(auxiliaryDataType)
+      : Buffer.alloc(0),
+    auxiliaryDataHash != null ? hex_to_buf(auxiliaryDataHash) : Buffer.alloc(0),
+    serializeIncluded(tx.validityIntervalStart != null),
+    serializeCount16((tx.mint ?? []).length),
+    serializeIncluded(tx.scriptDataHashHex != null),
+    serializeCount16(tx.collateralInputs.length),
+    serializeCount16(tx.requiredSigners.length),
+    includeRequiredSignersFormat
+      ? u8(tx.requiredSignersFormat)
+      : Buffer.alloc(0),
+    serializeIncluded(tx.includeNetworkId),
+    serializeIncluded(tx.collateralOutput != null),
+    serializeIncluded(tx.totalCollateral != null),
+    serializeCount16(tx.referenceInputs.length),
+    serializeCount16(tx.votingProcedures.length),
+    serializeIncluded(tx.treasury != null),
+    serializeIncluded(tx.donation != null),
+  ])
+}
+
+// The counts of keys 23 and 24: the end of app parse_tx_body_params
+function serializeSubTransactionAndGuardCounts(tx: ParsedTransaction): Buffer {
+  return Buffer.concat([
+    serializeCount16(tx.subTransactions.length),
+    serializeCount16(tx.requiredTopLevelGuards.length),
+  ])
+}
+
 function serializeRequiredTopLevelGuard(
   guard: ParsedRequiredTopLevelGuard,
 ): Buffer {
@@ -672,10 +734,48 @@ function serializeRequiredTopLevelGuard(
   ])
 }
 
+// app tx_process_sub_transaction_body: no sub-transactions
+function serializeSubTransactionBodyRaw(body: ParsedTransaction): Buffer {
+  return Buffer.concat([
+    ...serializeTxBodyRaw(body),
+    ...body.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
+  ])
+}
+
+// app tx_process_sub_transaction: the options, the body fields, the sub-body and the blobs
+function serializeSubTransactionRecord(
+  subTransaction: ParsedNestedSubTransaction,
+): Buffer {
+  const witnessSet = hex_to_buf(subTransaction.witnessSetHex)
+  const auxiliaryData =
+    subTransaction.auxiliaryDataHex != null
+      ? hex_to_buf(subTransaction.auxiliaryDataHex)
+      : null
+  const record = Buffer.concat([
+    serializeOptionFlags(subTransaction.tagCborSets),
+    // sub-transactions exist only in apps with the required signers format
+    serializeTxBodyParams(subTransaction.body, true),
+    serializeSubTransactionAndGuardCounts(subTransaction.body),
+    serializeSubTransactionBodyRaw(subTransaction.body),
+    uint16_to_buf(witnessSet.length as Uint16_t),
+    witnessSet,
+    serializeIncluded(auxiliaryData != null),
+    auxiliaryData != null
+      ? Buffer.concat([
+          uint16_to_buf(auxiliaryData.length as Uint16_t),
+          auxiliaryData,
+        ])
+      : Buffer.alloc(0),
+  ])
+  assert(record.length <= 0xffff, 'sub-transaction too large')
+  return Buffer.concat([uint16_to_buf(record.length as Uint16_t), record])
+}
+
 // app tx_process_transaction_body
 export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
   return Buffer.concat([
     ...serializeTxBodyRaw(tx),
+    ...tx.subTransactions.map(serializeSubTransactionRecord),
     ...tx.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
   ])
 }
@@ -687,49 +787,29 @@ export function serializeTxInitData(
   rawTx: Buffer = serializeTransactionRaw(request.tx),
 ): Buffer {
   const {tx} = request
-
-  const includeAuxiliaryData = tx.auxiliaryData != null
-  const auxiliaryDataType =
-    tx.auxiliaryData?.type === TxAuxiliaryDataType.ARBITRARY_HASH
-      ? AuxDataType.ARBITRARY_HASH
-      : tx.auxiliaryData?.type === TxAuxiliaryDataType.CIP36_REGISTRATION
-        ? AuxDataType.CVOTE_REGISTRATION
-        : null
-  const auxiliaryDataHash =
-    tx.auxiliaryData?.type === TxAuxiliaryDataType.ARBITRARY_HASH
-      ? tx.auxiliaryData.hashHex
-      : null
+  const {supportsSubTransactions, supportsRequiredSignersFormat} =
+    getCompatibility(version)
+  // one app INIT layout; serializeSubTransactionRecord also assumes the format byte
+  assert(
+    supportsSubTransactions === supportsRequiredSignersFormat,
+    'sub-transactions and required signers format must come together',
+  )
+  // the parser sets the fee only in a transaction body
+  assert(
+    (request.bodyKind === TxBodyKind.TRANSACTION) === (tx.fee != null),
+    'fee must be present only in a transaction body',
+  )
 
   return Buffer.concat([
     serializeTxOptions(request),
     uint8_to_buf(tx.network.networkId),
     uint32_to_buf(tx.network.protocolMagic),
     serializeSigningMode(request.signingMode),
-    serializeCount16(tx.inputs.length),
-    serializeCount16(tx.outputs.length),
-    serializeIncluded(tx.ttl != null),
-    serializeCount16(tx.certificates.length),
-    serializeCount16(tx.withdrawals.length),
-    serializeIncluded(includeAuxiliaryData),
-    includeAuxiliaryData && auxiliaryDataType != null
-      ? u8(auxiliaryDataType)
+    supportsSubTransactions ? u8(request.bodyKind) : Buffer.alloc(0),
+    serializeTxBodyParams(tx, supportsRequiredSignersFormat),
+    supportsSubTransactions
+      ? serializeSubTransactionAndGuardCounts(tx)
       : Buffer.alloc(0),
-    auxiliaryDataHash != null ? hex_to_buf(auxiliaryDataHash) : Buffer.alloc(0),
-    serializeIncluded(tx.validityIntervalStart != null),
-    serializeCount16((tx.mint ?? []).length),
-    serializeIncluded(tx.scriptDataHashHex != null),
-    serializeCount16(tx.collateralInputs.length),
-    serializeCount16(tx.requiredSigners.length),
-    getCompatibility(version).supportsRequiredSignersFormat
-      ? u8(tx.requiredSignersFormat)
-      : Buffer.alloc(0),
-    serializeIncluded(tx.includeNetworkId),
-    serializeIncluded(tx.collateralOutput != null),
-    serializeIncluded(tx.totalCollateral != null),
-    serializeCount16(tx.referenceInputs.length),
-    serializeCount16(tx.votingProcedures.length),
-    serializeIncluded(tx.treasury != null),
-    serializeIncluded(tx.donation != null),
     serializeCount16(witnessPaths.length),
     uint16_to_buf(rawTx.length as Uint16_t),
   ])

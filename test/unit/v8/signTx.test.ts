@@ -5,6 +5,8 @@ import {sendSignTx} from '../../../src/interactions/v8/commandSender'
 import {yieldValue} from '../../test_utils'
 import {serializeTransactionRaw} from '../../../src/interactions/v8/serialization/tx'
 import {signTransaction} from '../../../src/interactions/v8/signTx'
+import {gatherWitnessPaths} from '../../../src/interactions/common/witnessPaths'
+import {str_to_path} from '../../../src/utils/address'
 import {
   alonzoExpectedChunkApdusHex,
   alonzoExpectedInitApduHex,
@@ -13,6 +15,7 @@ import {
   alonzoTrezorRawTxHex,
   babbageOrdinaryExpectedChunkApdusHex,
   babbageOrdinaryExpectedInitApduHex,
+  babbageOrdinaryExpectedV9InitApduHex,
   babbageOrdinaryExpectedWitnessApdusHex,
   babbageOrdinaryExpectedWitnessPaths,
   babbageOrdinaryRawTxHex,
@@ -47,6 +50,13 @@ import {
   serializeBuiltInitApduHex,
   serializeBuiltWitnessApdusHex,
   v8AppVersion,
+  v9AppVersion,
+  parsedSubTransactionAndGuardsSignTxRequest,
+  subTransactionAndGuardsExpectedV9InitApduHex,
+  subTransactionAndGuardsExpectedWitnessPaths,
+  subTransactionAndGuardsRawTxHex,
+  parsedSubTransactionWithKeyPathsSignTxRequest,
+  subTransactionWithKeyPathsRawTxHex,
 } from '../__fixtures__/v8/signTx'
 import {testsCVoteRegistrationCIP36} from '../../../test/integration/__fixtures__/signTxCVote'
 
@@ -168,6 +178,55 @@ describe('v8 signTx', () => {
     expect(
       serializeBuiltWitnessApdusHex(babbageOrdinaryExpectedWitnessPaths),
     ).to.deep.equal(babbageOrdinaryExpectedWitnessApdusHex)
+  })
+
+  it('serializes the sub-transaction and guards raw tx like the app Python builder', () => {
+    expect(
+      serializeTransactionRaw(
+        parsedSubTransactionAndGuardsSignTxRequest.tx,
+      ).toString('hex'),
+    ).to.equal(subTransactionAndGuardsRawTxHex)
+  })
+
+  it('serializes the key paths of a sub-transaction body', () => {
+    expect(
+      serializeTransactionRaw(
+        parsedSubTransactionWithKeyPathsSignTxRequest.tx,
+      ).toString('hex'),
+    ).to.equal(subTransactionWithKeyPathsRawTxHex)
+  })
+
+  it('gathers no witness paths from a sub-transaction body', () => {
+    const request = parsedSubTransactionWithKeyPathsSignTxRequest
+    expect(request.tx.subTransactions[0].body.certificates).to.have.length(3)
+    // only the transaction body input and certificate paths
+    expect(gatherWitnessPaths(request)).to.deep.equal([
+      request.tx.inputs[0].path,
+      str_to_path("1852'/1815'/0'/2/0"),
+    ])
+    expect(gatherWitnessPaths(request)).to.deep.equal(
+      subTransactionAndGuardsExpectedWitnessPaths,
+    )
+  })
+
+  it('builds the v9 sub-transaction and guards init APDU like the app Python builder', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedSubTransactionAndGuardsSignTxRequest,
+        subTransactionAndGuardsExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(subTransactionAndGuardsExpectedV9InitApduHex)
+  })
+
+  it('builds the v9 Babbage ordinary init APDU with the body kind and the sub-transaction and guard counts', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedBabbageOrdinarySignTxRequest,
+        babbageOrdinaryExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(babbageOrdinaryExpectedV9InitApduHex)
   })
 
   it('builds the CIP36 vote-key-hex APDUs like the Python fixture', () => {
