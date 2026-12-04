@@ -1,3 +1,4 @@
+import type {Version} from '../../../types/public'
 import type {
   CVotePublicKey,
   ParsedAssetGroup,
@@ -648,6 +649,7 @@ export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
 }
 
 export function serializeTxInitData(
+  _version: Version,
   request: ParsedSigningRequest,
   witnessPaths: ValidBIP32Path[],
   rawTx: Buffer = serializeTransactionRaw(request.tx),
