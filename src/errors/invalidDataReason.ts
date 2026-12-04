@@ -166,6 +166,11 @@ export enum InvalidDataReason {
 
   DONATION_NOT_VALID = 'treasury donation not valid',
 
+  REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY = 'required top-level guards not an array',
+  REQUIRED_TOP_LEVEL_GUARD_INVALID = 'invalid required top-level guard object',
+  REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL = 'invalid required top-level guard credential',
+  REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM = 'invalid required top-level guard datum',
+
   SIGN_MODE_UNKNOWN = 'unknown signing mode',
   CANNOT_DETERMINE_TX_SIGNING_MODE = 'cannot determine signing mode automatically',
 

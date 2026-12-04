@@ -58,6 +58,8 @@ export function getCompatibility(version: Version): DeviceCompatibility {
       supportsUnrestrictedTransaction: true,
       supportsPoolRegistrationAsPayer: isLedgerAppVersionAtLeast(version, 8, 1),
       supportsPoolRetirementAsPayer: isLedgerAppVersionAtLeast(version, 8, 1),
+      supportsSubTransactions: isLedgerAppVersionAtLeast(version, 9, 0),
+      supportsRequiredTopLevelGuards: isLedgerAppVersionAtLeast(version, 9, 0),
     }
   }
 
@@ -119,6 +121,8 @@ export function getCompatibility(version: Version): DeviceCompatibility {
       supportsUnrestrictedTransaction: false,
       supportsPoolRegistrationAsPayer: false,
       supportsPoolRetirementAsPayer: false,
+      supportsSubTransactions: false,
+      supportsRequiredTopLevelGuards: false,
     },
     version.flags.isAppXS,
   )

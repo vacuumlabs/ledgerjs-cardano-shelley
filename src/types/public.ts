@@ -1434,6 +1434,15 @@ export type DeviceCompatibility = {
    * Whether we support the pool retirement payer signing mode (app v8.1+)
    */
   supportsPoolRetirementAsPayer: boolean
+  /**
+   * Whether we support sub-transactions: signing a sub-transaction body and
+   * sub-transactions in a transaction body (app v9+)
+   */
+  supportsSubTransactions: boolean
+  /**
+   * Whether we support required top-level guards in a transaction body (app v9+)
+   */
+  supportsRequiredTopLevelGuards: boolean
 }
 
 /**
@@ -1810,6 +1819,23 @@ export type VoterVotes = {
 }
 
 /**
+ * Required top-level guard: a credential that the top-level transaction must
+ * have as a guard (required signer), with an optional datum.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type RequiredTopLevelGuard = {
+  /**
+   * Guard credential
+   */
+  credential: CredentialParams
+  /**
+   * CBOR of one `plutus_data` item (if any)
+   */
+  datumHex?: string | null
+}
+
+/**
  * Represents transaction to be signed by the device.
  * Note that this represents a *superset* of what Ledger can sign due to certain hardware app/security limitations.
  * @see [[TransactionSigningMode]] for a details on further restrictions
@@ -1907,6 +1933,11 @@ export type Transaction = {
    * Treasury donation (in Lovelace).
    */
   donation?: bigint_like | null
+  /**
+   * Required top-level guards (if any).
+   * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
+   */
+  requiredTopLevelGuards?: Array<RequiredTopLevelGuard> | null
 }
 
 /**

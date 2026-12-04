@@ -7,6 +7,7 @@ import type {
   ParsedCertificate,
   ParsedInput,
   ParsedRequiredSigner,
+  ParsedRequiredTopLevelGuard,
   ParsedVote,
   ParsedVoter,
   ParsedVoterVotes,
@@ -28,6 +29,7 @@ import type {
   TransactionOptions,
   Certificate,
   RequiredSigner,
+  RequiredTopLevelGuard,
   TxInput,
   Vote,
   Voter,
@@ -50,6 +52,7 @@ import {
   isArray,
   isObject,
   parseBIP32Path,
+  parseHexString,
   parseHexStringOfLength,
   parseInt64_str,
   parseBoolean,
@@ -61,7 +64,7 @@ import {
   parseCoin,
 } from '../utils/parse'
 import {parseCertificate} from './certificate'
-import {MAX_LOVELACE_SUPPLY_STR} from './constants'
+import {MAX_LOVELACE_SUPPLY_STR, UINT16_MAX} from './constants'
 import {parseNetwork} from './network'
 import {parseTokenBundle, parseTxOutput} from './output'
 import {parseTxAuxiliaryData} from './txAuxiliaryData'
@@ -263,6 +266,42 @@ function parseRequiredSigners(
   return requiredSigners.map((requiredSigner) =>
     parseRequiredSigner(requiredSigner),
   )
+}
+
+function parseRequiredTopLevelGuard(
+  guard: RequiredTopLevelGuard,
+): ParsedRequiredTopLevelGuard {
+  validate(isObject(guard), InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID)
+  const datumHex =
+    guard.datumHex == null
+      ? null
+      : parseHexString(
+          guard.datumHex,
+          InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+        )
+  // the device reads the datum with a 16-bit length, and the length must not be 0
+  validate(
+    datumHex == null ||
+      (datumHex.length > 0 && datumHex.length / 2 <= UINT16_MAX),
+    InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+  )
+  return {
+    credential: parseCredential(
+      guard.credential,
+      InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL,
+    ),
+    datumHex,
+  }
+}
+
+function parseRequiredTopLevelGuards(
+  guards: Array<RequiredTopLevelGuard>,
+): ParsedRequiredTopLevelGuard[] {
+  validate(
+    isArray(guards),
+    InvalidDataReason.REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY,
+  )
+  return guards.map((guard) => parseRequiredTopLevelGuard(guard))
 }
 
 function parseReferenceInputs(inputs: Array<TxInput>): Array<ParsedInput> {
@@ -651,6 +690,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures: txVotingProcedures,
     treasury: txTreasury,
     donation: txDonation,
+    requiredTopLevelGuards: txRequiredTopLevelGuards,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -777,6 +817,12 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           InvalidDataReason.DONATION_NOT_VALID,
         )
 
+  // required top-level guards
+  // we can't check here, but guard map keys (credentials) should be in CBOR canonical ordering
+  const requiredTopLevelGuards = parseRequiredTopLevelGuards(
+    txRequiredTopLevelGuards ?? [],
+  )
+
   return {
     network,
     inputs,
@@ -798,6 +844,7 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures,
     treasury,
     donation,
+    requiredTopLevelGuards,
   }
 }
 

@@ -376,6 +376,12 @@ export type ParsedTransaction = {
   votingProcedures: ParsedVoterVotes[]
   treasury: Uint64_str | null
   donation: Uint64_str | null
+  requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
+}
+
+export type ParsedRequiredTopLevelGuard = {
+  credential: ParsedCredential
+  datumHex: HexString | null
 }
 
 export type ParsedTransactionOptions = {
