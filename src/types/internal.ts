@@ -406,6 +406,7 @@ export const enum TxBodyKind {
 
 export type ParsedSigningRequest = {
   tx: ParsedTransaction
+  bodyKind: TxBodyKind
   signingMode: TransactionSigningMode
   additionalWitnessPaths: ValidBIP32Path[]
   options: ParsedTransactionOptions

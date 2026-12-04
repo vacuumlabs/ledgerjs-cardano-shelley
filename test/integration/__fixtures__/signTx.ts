@@ -6,6 +6,8 @@ import type {
   TransactionOptions,
 } from '../../../src/types/public'
 import {
+  AddressType,
+  TxOutputDestinationType,
   TxRequiredSignerType,
   CredentialParamsType,
   TransactionSigningMode,
@@ -14,7 +16,7 @@ import {
   VoteOption,
 } from '../../../src/types/public'
 import {str_to_path} from '../../../src/utils/address'
-import {APP_V8_0, type AppVersionOverride} from '../../test_utils'
+import {APP_V8_0, APP_V9_0, type AppVersionOverride} from '../../test_utils'
 import {
   inputs,
   mainnetFeeTtl,
@@ -2301,5 +2303,363 @@ export const testsConwayVotingProcedures: SignTxTestCase[] = [
       ],
       auxiliaryDataSupplement: null,
     },
+  },
+]
+
+// Key hash of 1852'/1815'/0'/2/0 for the test seed
+const stakingKeyHashAccount0 =
+  '1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c'
+const stakingKeyPathAccount0 = {
+  type: CredentialParamsType.KEY_PATH,
+  keyPath: str_to_path("1852'/1815'/0'/2/0"),
+} as const
+
+export const testsDijkstra: SignTxTestCase[] = [
+  {
+    testName: 'Sign_tx_with_sub_transaction_and_required_top_level_guards',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelley],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      certificates: [
+        {
+          type: CertificateType.STAKE_DELEGATION,
+          params: {
+            stakeCredential: {
+              type: CredentialParamsType.KEY_PATH,
+              keyPath: str_to_path("1852'/1815'/0'/2/0"),
+            },
+            poolKeyHashHex:
+              'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+          },
+        },
+      ],
+      subTransactions: [
+        {
+          body: {
+            network: {networkId: 0, protocolMagic: 1},
+            inputs: [inputs.utxoShelleyTestnetNoPath],
+            outputs: [outputs.externalShelleyEnterpriseTestnet],
+            certificates: [
+              {
+                type: CertificateType.STAKE_REGISTRATION_CONWAY,
+                params: {
+                  stakeCredential: {
+                    type: CredentialParamsType.KEY_HASH,
+                    keyHashHex: stakingKeyHashAccount0,
+                  },
+                  deposit: '2000000',
+                },
+              },
+              {
+                type: CertificateType.STAKE_DELEGATION,
+                params: {
+                  stakeCredential: {
+                    type: CredentialParamsType.KEY_HASH,
+                    keyHashHex: stakingKeyHashAccount0,
+                  },
+                  poolKeyHashHex:
+                    'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+                },
+              },
+              {
+                type: CertificateType.VOTE_DELEGATION,
+                params: {
+                  stakeCredential: {
+                    type: CredentialParamsType.KEY_HASH,
+                    keyHashHex: stakingKeyHashAccount0,
+                  },
+                  dRep: {
+                    type: DRepParamsType.KEY_HASH,
+                    keyHashHex:
+                      '7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8',
+                  },
+                },
+              },
+            ],
+          },
+          tagCborSets: true,
+          witnessSetHex:
+            'a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e25840deab07df60312861178d08fa0d4a94523b3a89bd08ee914489f4b28f8d7e149c9c2c771421bfa8e75f780d62c5218e56fc74801e334d442034de82c1ab36f001',
+        },
+      ],
+      requiredTopLevelGuards: [
+        {
+          credential: {
+            type: CredentialParamsType.KEY_HASH,
+            keyHashHex:
+              '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+          },
+        },
+        {
+          credential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/2/0"),
+          },
+        },
+        {
+          credential: {
+            type: CredentialParamsType.SCRIPT_HASH,
+            scriptHashHex:
+              '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+          },
+          datumHex:
+            'd87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    txBody:
+      'a600818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a048183028200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c581cf61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10004d901028383078200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a001e848083028200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c581cf61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497383098200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c8200581c7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e25840deab07df60312861178d08fa0d4a94523b3a89bd08ee914489f4b28f8d7e149c9c2c771421bfa8e75f780d62c5218e56fc74801e334d442034de82c1ab36f001f61818a38200581c14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124f68200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61cf68201581c64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73cd87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+    expectedResult: {
+      txHashHex:
+        '967585a6f9f6d762bc146055a7b6c076dfbb5104a3be973f76abe126b0442880',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '3a791dd983210232f2b997fd1b33f3c8cf21875943be2ecaf5767116f91be3decde3f67ee8713b4a0c23924106296bfadd3b6cf5633461bf54862a79ae19f40d',
+        },
+        {
+          path: str_to_path("1852'/1815'/0'/2/0"),
+          witnessSignatureHex:
+            '0d8879148165c29576633f562753cd05a69b692f71e201e785d272f79a6bcf64241e3ba3fc1017387707e005c2c4539f23153f7df3d3d2b6c03b42104bcc9c07',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  // The sub-transaction of the case above with the stake key given by path:
+  // the device shows the path, but it does not witness it, so the tx body,
+  // the hash and the witnesses are the same.
+  {
+    testName: 'Sign_tx_with_sub_transaction_with_own_key_paths',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelley],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      certificates: [
+        {
+          type: CertificateType.STAKE_DELEGATION,
+          params: {
+            stakeCredential: {
+              type: CredentialParamsType.KEY_PATH,
+              keyPath: str_to_path("1852'/1815'/0'/2/0"),
+            },
+            poolKeyHashHex:
+              'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+          },
+        },
+      ],
+      subTransactions: [
+        {
+          body: {
+            network: {networkId: 0, protocolMagic: 1},
+            inputs: [inputs.utxoShelleyTestnetNoPath],
+            outputs: [outputs.externalShelleyEnterpriseTestnet],
+            certificates: [
+              {
+                type: CertificateType.STAKE_REGISTRATION_CONWAY,
+                params: {
+                  stakeCredential: stakingKeyPathAccount0,
+                  deposit: '2000000',
+                },
+              },
+              {
+                type: CertificateType.STAKE_DELEGATION,
+                params: {
+                  stakeCredential: stakingKeyPathAccount0,
+                  poolKeyHashHex:
+                    'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+                },
+              },
+              {
+                type: CertificateType.VOTE_DELEGATION,
+                params: {
+                  stakeCredential: stakingKeyPathAccount0,
+                  dRep: {
+                    type: DRepParamsType.KEY_HASH,
+                    keyHashHex:
+                      '7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8',
+                  },
+                },
+              },
+            ],
+          },
+          tagCborSets: true,
+          witnessSetHex:
+            'a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e25840deab07df60312861178d08fa0d4a94523b3a89bd08ee914489f4b28f8d7e149c9c2c771421bfa8e75f780d62c5218e56fc74801e334d442034de82c1ab36f001',
+        },
+      ],
+      requiredTopLevelGuards: [
+        {
+          credential: {
+            type: CredentialParamsType.KEY_HASH,
+            keyHashHex:
+              '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+          },
+        },
+        {
+          credential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/2/0"),
+          },
+        },
+        {
+          credential: {
+            type: CredentialParamsType.SCRIPT_HASH,
+            scriptHashHex:
+              '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+          },
+          datumHex:
+            'd87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    txBody:
+      'a600818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a048183028200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c581cf61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10004d901028383078200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a001e848083028200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c581cf61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497383098200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c8200581c7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e25840deab07df60312861178d08fa0d4a94523b3a89bd08ee914489f4b28f8d7e149c9c2c771421bfa8e75f780d62c5218e56fc74801e334d442034de82c1ab36f001f61818a38200581c14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124f68200581c1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61cf68201581c64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73cd87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+    expectedResult: {
+      txHashHex:
+        '967585a6f9f6d762bc146055a7b6c076dfbb5104a3be973f76abe126b0442880',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '3a791dd983210232f2b997fd1b33f3c8cf21875943be2ecaf5767116f91be3decde3f67ee8713b4a0c23924106296bfadd3b6cf5633461bf54862a79ae19f40d',
+        },
+        {
+          path: str_to_path("1852'/1815'/0'/2/0"),
+          witnessSignatureHex:
+            '0d8879148165c29576633f562753cd05a69b692f71e201e785d272f79a6bcf64241e3ba3fc1017387707e005c2c4539f23153f7df3d3d2b6c03b42104bcc9c07',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_tx_with_sub_transaction_third_party_elements',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelley],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      subTransactions: [
+        {
+          body: {
+            network: {networkId: 0, protocolMagic: 1},
+            inputs: [inputs.utxoShelleyTestnetNoPath],
+            outputs: [
+              outputs.externalShelleyEnterpriseTestnet,
+              // an own output of another account
+              {
+                destination: {
+                  type: TxOutputDestinationType.DEVICE_OWNED,
+                  params: {
+                    type: AddressType.BASE_PAYMENT_KEY_STAKE_KEY,
+                    params: {
+                      spendingPath: str_to_path("1852'/1815'/1'/0/0"),
+                      stakingPath: str_to_path("1852'/1815'/1'/2/0"),
+                    },
+                  },
+                },
+                amount: 1000000,
+              },
+            ],
+            referenceInputs: [inputs.utxoShelley],
+            certificates: [
+              {
+                type: CertificateType.STAKE_REGISTRATION_CONWAY,
+                params: {
+                  stakeCredential: {
+                    type: CredentialParamsType.KEY_HASH,
+                    keyHashHex:
+                      '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+                  },
+                  deposit: '2000000',
+                },
+              },
+              {
+                type: CertificateType.STAKE_POOL_RETIREMENT,
+                params: {
+                  poolKeyHash:
+                    'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+                  retirementEpoch: 10,
+                },
+              },
+            ],
+            withdrawals: [
+              {
+                stakeCredential: {
+                  type: CredentialParamsType.SCRIPT_HASH,
+                  scriptHashHex:
+                    '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+                },
+                amount: 1000,
+              },
+            ],
+            requiredSigners: [
+              {
+                type: TxRequiredSignerType.HASH,
+                hashHex:
+                  '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+              },
+            ],
+            votingProcedures: [
+              {
+                voter: {
+                  type: VoterType.DREP_SCRIPT_HASH,
+                  scriptHashHex:
+                    '7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8',
+                },
+                votes: [
+                  {
+                    govActionId: {
+                      txHashHex:
+                        '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b7',
+                      govActionIndex: 4,
+                    },
+                    votingProcedure: {vote: VoteOption.NO},
+                  },
+                ],
+              },
+            ],
+            requiredTopLevelGuards: [
+              {
+                credential: {
+                  type: CredentialParamsType.KEY_HASH,
+                  keyHashHex:
+                    '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+                },
+              },
+            ],
+          },
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    txBody:
+      'a400818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a178183a80081825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018282581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10082583900724038f8b030597ed190929f13fea3d557138b48c74cafd30d4b6c42876c29f8c45c3fa7d3af0ea45fb2564ace831f70e7d3d5b8c251739a1a000f4240048283078200581c14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f11241a001e84808304581cf61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb49730a05a1581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1903e80e81581c14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f112412818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b70013a18203581c7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8a18258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b7048200f61818a18200581c14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124f6a0f6',
+    expectedResult: {
+      txHashHex:
+        '4bb4bb63adc529ca09436010c270b94ba1721018fd1aaacd2a4bb3f240accf06',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            'db55e2b8f2577b5c2cd22c1e52c8909823962a3f749f01fe61cd544efef331232da045bbdc5d8e4f9c8edfdf84df9f7c4cbaa00b68bc7b0069a10eb9dbb63b08',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
   },
 ]

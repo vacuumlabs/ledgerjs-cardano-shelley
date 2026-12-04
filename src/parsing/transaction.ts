@@ -1905,5 +1905,11 @@ export function parseSignTransactionRequest(
   // validateNestedSubTransactionBody has their rules
   validateTxForSigningMode(tx, signingMode)
 
-  return {tx, signingMode, additionalWitnessPaths, options}
+  return {
+    tx,
+    bodyKind: TxBodyKind.TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
 }
