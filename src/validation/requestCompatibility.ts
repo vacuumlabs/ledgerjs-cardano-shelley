@@ -433,6 +433,13 @@ export function ensureSignTxRequestSupported(
     unsupported(version, 'Treasury donation')
   }
 
+  if (
+    request.tx.requiredTopLevelGuards.length > 0 &&
+    !compatibility.supportsRequiredTopLevelGuards
+  ) {
+    unsupported(version, 'Required top-level guards')
+  }
+
   const auxiliaryData = request.tx.auxiliaryData
   const hasCIP15Registration =
     auxiliaryData?.type === TxAuxiliaryDataType.CIP36_REGISTRATION &&
