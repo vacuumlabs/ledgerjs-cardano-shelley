@@ -1,3 +1,4 @@
+import {getCompatibility} from '../../../validation/deviceCapabilities'
 import type {Version} from '../../../types/public'
 import type {
   CVotePublicKey,
@@ -37,6 +38,7 @@ import {
   TxAuxiliaryDataType,
   TxOutputDestinationType,
   TransactionSigningMode,
+  TxBodyKind,
 } from '../../../types/internal'
 import {
   CIP36VoteRegistrationFormat,
@@ -650,13 +652,12 @@ export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
   return Buffer.concat(buffers)
 }
 
-export function serializeTxInitData(
-  _version: Version,
-  request: ParsedSigningRequest,
-  witnessPaths: ValidBIP32Path[],
-  rawTx: Buffer = serializeTransactionRaw(request.tx),
+// The body fields: app parse_tx_body_params
+function serializeTxBodyParams(
+  version: Version,
+  tx: ParsedTransaction,
 ): Buffer {
-  const {tx} = request
+  const compatibility = getCompatibility(version)
 
   const includeAuxiliaryData = tx.auxiliaryData != null
   const auxiliaryDataType =
@@ -671,10 +672,6 @@ export function serializeTxInitData(
       : null
 
   return Buffer.concat([
-    serializeTxOptions(request),
-    uint8_to_buf(tx.network.networkId),
-    uint32_to_buf(tx.network.protocolMagic),
-    serializeSigningMode(request.signingMode),
     serializeCount16(tx.inputs.length),
     serializeCount16(tx.outputs.length),
     serializeIncluded(tx.ttl != null),
@@ -697,6 +694,37 @@ export function serializeTxInitData(
     serializeCount16(tx.votingProcedures.length),
     serializeIncluded(tx.treasury != null),
     serializeIncluded(tx.donation != null),
+    compatibility.supportsSubTransactions
+      ? serializeCount16(tx.subTransactions.length)
+      : Buffer.alloc(0),
+    compatibility.supportsRequiredTopLevelGuards
+      ? serializeCount16(tx.requiredTopLevelGuards.length)
+      : Buffer.alloc(0),
+  ])
+}
+
+export function serializeTxInitData(
+  version: Version,
+  request: ParsedSigningRequest,
+  witnessPaths: ValidBIP32Path[],
+  rawTx: Buffer = serializeTransactionRaw(request.tx),
+): Buffer {
+  const {tx} = request
+  // the parser sets the fee only in a transaction body
+  assert(
+    (request.bodyKind === TxBodyKind.TRANSACTION) === (tx.fee != null),
+    'fee must be present only in a transaction body',
+  )
+
+  return Buffer.concat([
+    serializeTxOptions(request),
+    uint8_to_buf(tx.network.networkId),
+    uint32_to_buf(tx.network.protocolMagic),
+    serializeSigningMode(request.signingMode),
+    getCompatibility(version).supportsSubTransactions
+      ? u8(request.bodyKind)
+      : Buffer.alloc(0),
+    serializeTxBodyParams(version, tx),
     serializeCount16(witnessPaths.length),
     uint16_to_buf(rawTx.length as Uint16_t),
   ])
