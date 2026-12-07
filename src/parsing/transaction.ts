@@ -28,6 +28,7 @@ import {
   TxBodyKind,
 } from '../types/internal'
 import type {
+  SignSubTransactionRequest,
   SignTransactionRequest,
   Transaction,
   TransactionOptions,
@@ -1849,6 +1850,42 @@ export function parseSignTransactionRequest(
   return {
     tx,
     bodyKind: TxBodyKind.TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
+}
+
+const POOL_SIGNING_MODES: TransactionSigningMode[] = [
+  TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+  TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR,
+  TransactionSigningMode.POOL_REGISTRATION_AS_PAYER,
+  TransactionSigningMode.POOL_RETIREMENT_AS_PAYER,
+]
+
+export function parseSignSubTransactionRequest(
+  request: SignSubTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransactionBody(request.tx, TxBodyKind.SUB_TRANSACTION)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  // the device denies the pool signing modes for a sub-transaction body
+  validate(
+    !POOL_SIGNING_MODES.includes(signingMode),
+    InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+  )
+  validateTxForSigningMode(tx, signingMode)
+
+  return {
+    tx,
+    bodyKind: TxBodyKind.SUB_TRANSACTION,
     signingMode,
     additionalWitnessPaths,
     options,

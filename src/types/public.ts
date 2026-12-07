@@ -2198,6 +2198,34 @@ export type SignTransactionRequest = {
 }
 
 /**
+ * Sub-transaction signing request.
+ * This represents the sub-transaction body user wants to sign.
+ * The pool signing modes are not allowed.
+ * @category Basic types
+ * @see [[SubTransaction]]
+ */
+export type SignSubTransactionRequest = {
+  /**
+   * Sub-transaction body to be signed
+   */
+  tx: SubTransaction
+  /**
+   * Mode in which we want to sign the sub-transaction.
+   * The pool modes are not allowed.
+   * If omitted, the mode is inferred from the sub-transaction contents and witness paths.
+   */
+  signingMode?: TransactionSigningMode
+  /**
+   * Additional witness paths that are not gathered from the sub-transaction body, eg. mint witnesses
+   */
+  additionalWitnessPaths?: BIP32Path[]
+  /**
+   * Additional options used in sub-transaction processing (e.g. details of serialization).
+   */
+  options?: TransactionOptions
+}
+
+/**
  * Native script type (as defined by the Cardano spec)
  * @category Scripts
  * @see [[NativeScript]]
