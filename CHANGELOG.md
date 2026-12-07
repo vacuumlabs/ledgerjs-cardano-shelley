@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
 
+## [Unreleased]
+
+### Added
+
+- support for sub-transactions and required top-level guards in transactions (CIP-118, requires Ledger app v9.0)
+- `signSubTransaction` to sign a sub-transaction body, with the sub-transaction ID as `txHashHex` (requires Ledger app v9.0)
+
+### Changed
+
+- signing mode inference and signing mode rules apply to every sub-transaction body
+- pool signing modes reject sub-transactions and required top-level guards
+
+
 ## [8.2.0](https://github.com/cardano-foundation/ledgerjs-hw-app-cardano/compare/v8.1.0...v8.2.0) - [November 24th 2026]
 
 Pool payer signing modes
