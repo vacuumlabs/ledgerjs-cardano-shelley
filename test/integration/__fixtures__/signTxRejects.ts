@@ -23,6 +23,7 @@ import type {
   StakeDelegationParams,
   StakeDeregistrationParams,
   StakeRegistrationParams,
+  SubTransaction,
   TxAuxiliaryData,
 } from '../../../src/types/public'
 import {
@@ -40,6 +41,7 @@ import {str_to_path} from '../../../src/utils/address'
 import {
   APP_V8_0,
   APP_V8_1,
+  APP_V9_0,
   bech32_to_hex,
   DoNotRunOnLedger,
 } from '../../test_utils'
@@ -154,6 +156,12 @@ const stakeDelegationParam: StakeDelegationParams = {
     keyPath: str_to_path("1852'/1815'/0'/2/0"),
   },
   poolKeyHashHex: '',
+}
+
+const nestedSubTransactionBase = {
+  network: shelleyBase.network,
+  inputs: [{...inputs.utxoShelley, path: null}],
+  outputs: shelleyBase.outputs,
 }
 
 const cip36RegistrationAuxiliaryData: TxAuxiliaryData = {
@@ -942,6 +950,31 @@ export const transactionInitRejectTestCases: TestCaseRejectShelley[] = [
       InvalidDataReason.SIGN_MODE_POOL_OWNER__REFERENCE_INPUTS_NOT_ALLOWED,
   },
   {
+    testName: 'Pool_registration_owner_sub_transactions_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      inputs: [inputs.utxoMultisig],
+      certificates: [
+        {
+          type: CertificateType.STAKE_POOL_REGISTRATION,
+          params: poolRegParamOwner,
+        },
+      ],
+      subTransactions: [{body: nestedSubTransactionBase, witnessSetHex: 'a0'}],
+    },
+    signingMode: TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+  },
+  {
     testName: 'Pool_registration_payer_cip36_registration_included',
     appVersion: {unsupportedInAppXS: true, supportedSince: APP_V8_1},
     tx: {
@@ -1007,6 +1040,164 @@ export const transactionInitRejectTestCases: TestCaseRejectShelley[] = [
       v8: {errCls: DeviceStatusError, errMsg: DoNotRunOnLedger},
     },
     rejectReason: InvalidDataReason.TX_UNKNOWN_FIELD,
+  },
+  {
+    // key 24 exists only in a sub-transaction body
+    testName: 'Required_top_level_guards_in_transaction_body',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      requiredTopLevelGuards: [
+        {
+          credential: {
+            type: CredentialParamsType.KEY_HASH,
+            keyHashHex:
+              '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+          },
+        },
+      ],
+    } as Transaction,
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason: InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_collateral_inputs_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            collateralInputs: [{...inputs.utxoShelley, path: null}],
+          } as SubTransaction,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_collateral_output_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            collateralOutput: outputs.externalShelleyBaseKeyhashKeyhash,
+          } as SubTransaction,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_total_collateral_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            totalCollateral: 10,
+          } as SubTransaction,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_cip36_registration_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            auxiliaryData: cip36RegistrationAuxiliaryData,
+          },
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_SUB_TRANSACTIONS],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_sub_transactions_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            subTransactions: [
+              {body: nestedSubTransactionBase, witnessSetHex: 'a0'},
+            ],
+          } as SubTransaction,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_SUB_TRANSACTIONS],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
   },
 ]
 

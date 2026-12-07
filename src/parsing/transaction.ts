@@ -28,6 +28,7 @@ import {
   TxBodyKind,
 } from '../types/internal'
 import type {
+  SignSubTransactionRequest,
   SignTransactionRequest,
   Transaction,
   TransactionOptions,
@@ -76,10 +77,11 @@ import {parseNetwork} from './network'
 import {parseTokenBundle, parseTxOutput} from './output'
 import {parseTxAuxiliaryData} from './txAuxiliaryData'
 
-// Fails to compile if a Transaction field has no ParsedTransaction counterpart
-// (or the reverse).
-type EqualTxKeys = keyof Transaction extends keyof ParsedTransaction
-  ? keyof ParsedTransaction extends keyof Transaction
+// Fails to compile if a Transaction or SubTransaction field has no
+// ParsedTransaction counterpart (or the reverse).
+type EqualTxKeys = keyof (Transaction &
+  SubTransaction) extends keyof ParsedTransaction
+  ? keyof ParsedTransaction extends keyof (Transaction & SubTransaction)
     ? true
     : false
   : false
@@ -1042,6 +1044,11 @@ function parseTransactionBody(
   const requiredTopLevelGuards = parseRequiredTopLevelGuards(
     txRequiredTopLevelGuards ?? [],
   )
+  // only a sub-transaction body has required top-level guards
+  validate(
+    isSubTransaction || requiredTopLevelGuards.length === 0,
+    InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+  )
 
   return {
     network,
@@ -1450,12 +1457,6 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
-      // cannot have required top-level guards in the tx
-      validate(
-        tx.requiredTopLevelGuards.length === 0,
-        InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
-      )
-
       break
     }
 
@@ -1567,12 +1568,6 @@ function validateTxForSigningMode(
       validate(
         tx.subTransactions.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
-      )
-
-      // cannot have required top-level guards in the tx
-      validate(
-        tx.requiredTopLevelGuards.length === 0,
-        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       break
@@ -1690,12 +1685,6 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
-      // cannot have required top-level guards in the tx
-      validate(
-        tx.requiredTopLevelGuards.length === 0,
-        InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
-      )
-
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1811,12 +1800,6 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
-      // cannot have required top-level guards in the tx
-      validate(
-        tx.requiredTopLevelGuards.length === 0,
-        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
-      )
-
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1908,6 +1891,50 @@ export function parseSignTransactionRequest(
   return {
     tx,
     bodyKind: TxBodyKind.TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
+}
+
+const POOL_SIGNING_MODES: TransactionSigningMode[] = [
+  TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+  TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR,
+  TransactionSigningMode.POOL_REGISTRATION_AS_PAYER,
+  TransactionSigningMode.POOL_RETIREMENT_AS_PAYER,
+]
+
+export function parseSignSubTransactionRequest(
+  request: SignSubTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransactionBody(request.tx, TxBodyKind.SUB_TRANSACTION)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  // the device denies the pool signing modes for a sub-transaction body
+  validate(
+    !POOL_SIGNING_MODES.includes(signingMode),
+    InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+  )
+  // the top-level collateral covers the scripts of a sub-transaction, so the
+  // collateral rules of these signing modes do not exclude Plutus
+  validate(
+    tx.scriptDataHashHex == null ||
+      (signingMode !== TransactionSigningMode.ORDINARY_TRANSACTION &&
+        signingMode !== TransactionSigningMode.MULTISIG_TRANSACTION),
+    InvalidDataReason.SUB_TRANSACTION_SCRIPT_DATA_HASH_NOT_ALLOWED,
+  )
+  validateTxForSigningMode(tx, signingMode)
+
+  return {
+    tx,
+    bodyKind: TxBodyKind.SUB_TRANSACTION,
     signingMode,
     additionalWitnessPaths,
     options,

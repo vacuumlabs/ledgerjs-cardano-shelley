@@ -1,6 +1,21 @@
 import {expect} from 'chai'
 
 import {serializeApdu} from '../../../src/interactions/v8/common/apdu'
+import {buildSignTxInit} from '../../../src/interactions/v8/commandBuilder'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../../src/parsing/transaction'
+import {
+  CertificateType,
+  CredentialParamsType,
+  RequiredSignersFormat,
+  TransactionSigningMode,
+  TxAuxiliaryDataType,
+  TxOutputDestinationType,
+  TxRequiredSignerType,
+} from '../../../src/types/public'
+import type {NestedSubTransaction} from '../../../src/types/public'
 import {sendSignTx} from '../../../src/interactions/v8/commandSender'
 import {yieldValue} from '../../test_utils'
 import {serializeTransactionRaw} from '../../../src/interactions/v8/serialization/tx'
@@ -59,6 +74,10 @@ import {
   subTransactionWithKeyPathsRawTxHex,
 } from '../__fixtures__/v8/signTx'
 import {testsCVoteRegistrationCIP36} from '../../../test/integration/__fixtures__/signTxCVote'
+import {
+  inputs,
+  outputs,
+} from '../../../test/integration/__fixtures__/txElements'
 
 function exhaustSender(
   request: typeof parsedAlonzoTrezorSignTxRequest,
@@ -196,6 +215,154 @@ describe('v8 signTx', () => {
     ).to.equal(subTransactionWithKeyPathsRawTxHex)
   })
 
+  const serializeWithSubTransaction = (
+    subTransaction: Omit<NestedSubTransaction, 'body'> & {
+      body?: Partial<NestedSubTransaction['body']>
+    },
+    tagCborSets = false,
+  ) =>
+    serializeTransactionRaw(
+      parseSignTransactionRequest({
+        signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+        options: {tagCborSets},
+        tx: {
+          network: {networkId: 0, protocolMagic: 1},
+          inputs: [inputs.utxoShelley],
+          outputs: [outputs.externalShelleyEnterpriseTestnet],
+          fee: 42,
+          subTransactions: [
+            {
+              ...subTransaction,
+              body: {
+                network: {networkId: 0, protocolMagic: 1},
+                inputs: [inputs.utxoShelleyTestnetNoPath],
+                outputs: [outputs.externalShelleyEnterpriseTestnet],
+                ...subTransaction.body,
+              },
+            },
+          ],
+        },
+      }).tx,
+    ).toString('hex')
+
+  it('serializes the auxiliary data of a sub-transaction like the app Python builder', () => {
+    // case Sign_tx_with_sub_transaction_with_aux_data of the app
+    expect(
+      serializeWithSubTransaction({
+        body: {
+          auxiliaryData: {
+            type: TxAuxiliaryDataType.ARBITRARY_HASH,
+            params: {
+              hashHex:
+                '008fc49abb82209dd83552da904ec65de06f43e63f01698c1122f76c6118af2a',
+            },
+          },
+        },
+        tagCborSets: true,
+        witnessSetHex:
+          'a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e2584006ddaeb51ae3dc28966b41ced9647ab29bec1d2ad4eafdc351899d4bb84e74d74b06865f8dfb557d1bd687a7ee615ad894dcc4f9fa440a01a37d7d4a99e7c90d',
+        auxiliaryDataHex:
+          'd90103a100a201a2616124617a011902a2a1636d7367826568656c6c6f6f7375622d7472616e73616374696f6e',
+      }),
+    ).to.equal(
+      '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e1000001010000000000000000002a013900000000000000010001000101000000000200008fc49abb82209dd83552da904ec65de06f43e63f01698c1122f76c6118af2a01000001000000000001010100000000010100000000b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e1000001010000006ba100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e2584006ddaeb51ae3dc28966b41ced9647ab29bec1d2ad4eafdc351899d4bb84e74d74b06865f8dfb557d1bd687a7ee615ad894dcc4f9fa440a01a37d7d4a99e7c90d02002dd90103a100a201a2616124617a011902a2a1636d7367826568656c6c6f6f7375622d7472616e73616374696f6e',
+    )
+  })
+
+  it('serializes the credentials encoding of a sub-transaction like the app Python builder', () => {
+    // case Sign_tx_with_sub_transaction_with_guards of the app
+    expect(
+      serializeWithSubTransaction({
+        body: {
+          requiredSigners: [
+            {
+              type: TxRequiredSignerType.HASH,
+              hashHex:
+                '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+            },
+            {
+              type: TxRequiredSignerType.SCRIPT_HASH,
+              hashHex:
+                '0241f2d196f52a92fbd2183d03b370c30b6960cfdeae364ffabac889',
+            },
+          ],
+          requiredSignersFormat: RequiredSignersFormat.CREDENTIALS,
+        },
+        tagCborSets: true,
+        witnessSetHex: 'a0',
+      }),
+    ).to.equal(
+      '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e1000001010000000000000000002a00b900000000000000010001000101000000000101000001000000020101010100000000010100000000b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e10000010100000114c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124020241f2d196f52a92fbd2183d03b370c30b6960cfdeae364ffabac8890001a001',
+    )
+  })
+
+  it('serializes an untagged sub-transaction in a tagged tx like the app Python builder', () => {
+    // case Sign_tx_with_untagged_sub_transaction_in_tagged_tx of the app
+    expect(
+      serializeWithSubTransaction(
+        {
+          tagCborSets: false,
+          witnessSetHex:
+            'a100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e258405f742e964846fc6baaeeb23e2c84f3160d1d22b9233160fb1d8ef401fcb7010b0fa9372aeb11105662a943ed0f4833776942f10c46572dd0d7466abea5d82a0d',
+        },
+        true,
+      ),
+    ).to.equal(
+      '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e1000001010000000000000000002a00e900000000000000000001000101000000000101000001000000000001010100000000010100000000b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e1000001010000006ba100d90102818258209191069e53fa8cb7197f324a420e730230245de8e5f01eef0be5dd9cccf7c7e258405f742e964846fc6baaeeb23e2c84f3160d1d22b9233160fb1d8ef401fcb7010b0fa9372aeb11105662a943ed0f4833776942f10c46572dd0d7466abea5d82a0d01',
+    )
+  })
+
+  it('serializes tagged and untagged sub-transactions in order like the app Python builder', () => {
+    const network = {networkId: 0, protocolMagic: 1}
+    const txHashHex =
+      '1aed29203ce182d05b6a02ddec2c5066df2c96d0c5de22e2c641199025edc70c'
+    const output = (amount: number) => ({
+      amount,
+      destination: {
+        type: TxOutputDestinationType.THIRD_PARTY as const,
+        params: {
+          addressHex:
+            '60dbdb6806416eb1771e853858591359fd70bade8a2a9cc7ff152b7239',
+        },
+      },
+    })
+    const subTransaction = (outputIndex: number, tagCborSets?: boolean) => ({
+      body: {
+        network,
+        inputs: [{txHashHex, outputIndex, path: null}],
+        outputs: [output(50000000)],
+      },
+      tagCborSets,
+      witnessSetHex: 'a0',
+    })
+    const request = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      options: {tagCborSets: true},
+      tx: {
+        network,
+        inputs: [
+          {
+            txHashHex,
+            outputIndex: 7,
+            path: str_to_path("1852'/1815'/0'/0/0"),
+          },
+        ],
+        outputs: [output(49800000)],
+        fee: 200000,
+        subTransactions: [
+          subTransaction(5),
+          subTransaction(6, false),
+          subTransaction(4),
+        ],
+      },
+    })
+
+    // case Sign_tx_with_tagged_and_untagged_sub_transactions of the app
+    expect(serializeTransactionRaw(request.tx).toString('hex')).to.equal(
+      '1aed29203ce182d05b6a02ddec2c5066df2c96d0c5de22e2c641199025edc70c00000007002d01001d60dbdb6806416eb1771e853858591359fd70bade8a2a9cc7ff152b72390000000002f7e34000010100000000000000030d40007f000000000000000100010001010000000001010000010000000000010101000000000101000000001aed29203ce182d05b6a02ddec2c5066df2c96d0c5de22e2c641199025edc70c00000005002d01001d60dbdb6806416eb1771e853858591359fd70bade8a2a9cc7ff152b72390000000002faf08000010100000001a001007f000000000000000000010001010000000001010000010000000000010101000000000101000000001aed29203ce182d05b6a02ddec2c5066df2c96d0c5de22e2c641199025edc70c00000006002d01001d60dbdb6806416eb1771e853858591359fd70bade8a2a9cc7ff152b72390000000002faf08000010100000001a001007f000000000000000100010001010000000001010000010000000000010101000000000101000000001aed29203ce182d05b6a02ddec2c5066df2c96d0c5de22e2c641199025edc70c00000004002d01001d60dbdb6806416eb1771e853858591359fd70bade8a2a9cc7ff152b72390000000002faf08000010100000001a001',
+    )
+  })
+
   it('gathers no witness paths from a sub-transaction body', () => {
     const request = parsedSubTransactionWithKeyPathsSignTxRequest
     expect(request.tx.subTransactions[0].body.certificates).to.have.length(3)
@@ -217,6 +384,93 @@ describe('v8 signTx', () => {
         v9AppVersion,
       ),
     ).to.equal(subTransactionAndGuardsExpectedV9InitApduHex)
+  })
+
+  it('builds the v9 sub-transaction body init APDU and raw tx like the app Python builder', () => {
+    const request = parseSignSubTransactionRequest({
+      tx: {
+        network: {networkId: 0, protocolMagic: 1},
+        inputs: [inputs.utxoShelleyTestnet],
+        outputs: [outputs.externalShelleyEnterpriseTestnet],
+        ttl: 1000,
+        certificates: [
+          {
+            type: CertificateType.STAKE_REGISTRATION_CONWAY,
+            params: {
+              stakeCredential: {
+                type: CredentialParamsType.KEY_PATH,
+                keyPath: str_to_path("1852'/1815'/0'/2/0"),
+              },
+              deposit: '2000000',
+            },
+          },
+        ],
+        withdrawals: [
+          {
+            stakeCredential: {
+              type: CredentialParamsType.KEY_PATH,
+              keyPath: str_to_path("1852'/1815'/0'/2/0"),
+            },
+            amount: 1000,
+          },
+        ],
+        auxiliaryData: {
+          type: TxAuxiliaryDataType.ARBITRARY_HASH,
+          params: {
+            hashHex:
+              '008fc49abb82209dd83552da904ec65de06f43e63f01698c1122f76c6118af2a',
+          },
+        },
+        validityIntervalStart: 100,
+        mint: [
+          {
+            policyIdHex:
+              '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+            tokens: [{assetNameHex: '746f6b656e', amount: 5}],
+          },
+        ],
+        treasury: 27,
+        donation: 28,
+        requiredTopLevelGuards: [
+          {
+            credential: {
+              type: CredentialParamsType.KEY_HASH,
+              keyHashHex:
+                '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+            },
+          },
+          {
+            credential: {
+              type: CredentialParamsType.KEY_PATH,
+              keyPath: str_to_path("1852'/1815'/0'/2/0"),
+            },
+          },
+          {
+            credential: {
+              type: CredentialParamsType.SCRIPT_HASH,
+              scriptHashHex:
+                '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+            },
+            datumHex:
+              'd87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+          },
+        ],
+      },
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      options: {tagCborSets: true},
+    })
+
+    // from the app CommandBuilder (tests/application_client/command_builder.py) for case Sign_sub_tx_ordinary_all_fields
+    expect(serializeTransactionRaw(request.tx).toString('hex')).to.equal(
+      'b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500000000002d01001d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd100000000005f5e100000101000000000000000003e80702058000073c8000071780000000000000020000000000000000001e848000000000000003e802058000073c80000717800000000000000200000000000000000000006464640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c000105746f6b656e0000000000000005000000000000001b000000000000001c0014c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f11240102058000073c80000717800000000000000200000000010164640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c020063d87986182a26c2490100000000000000005f5840abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab46ababababababff820102a1410103',
+    )
+    expect(
+      serializeApdu(
+        buildSignTxInit(v9AppVersion, request, gatherWitnessPaths(request)),
+      ).toString('hex'),
+    ).to.equal(
+      'd7211000540000000000000001000000000103010001000102000100010200008fc49abb82209dd83552da904ec65de06f43e63f01698c1122f76c6118af2a0200010100000000000101010000000002020000000300020194',
+    )
   })
 
   it('builds the v9 Babbage ordinary init APDU with the body kind and the sub-transaction and guard counts', () => {

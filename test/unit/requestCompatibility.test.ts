@@ -10,7 +10,10 @@ import {signOperationalCertificate} from '../../src/interactions/signOperational
 import {signTransaction} from '../../src/interactions/signTx'
 import {parseAddress} from '../../src/parsing/address'
 import {parseNativeScript} from '../../src/parsing/nativeScript'
-import {parseSignTransactionRequest} from '../../src/parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../src/parsing/transaction'
 import {
   AddressType,
   CertificateType,
@@ -475,6 +478,7 @@ describe('request compatibility gating', () => {
       },
     ]
     const requests = [
+      parseSignSubTransactionRequest({tx: subTransactionBody}),
       parseSignTransactionRequest({
         tx: {
           ...baseTx,
@@ -483,7 +487,21 @@ describe('request compatibility gating', () => {
           ],
         },
       }),
-      parseSignTransactionRequest({tx: {...baseTx, requiredTopLevelGuards}}),
+      // required top-level guards are only in a sub-transaction body
+      parseSignSubTransactionRequest({
+        tx: {...subTransactionBody, requiredTopLevelGuards},
+      }),
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [
+            {
+              body: {...nestedSubTransactionBody, requiredTopLevelGuards},
+              witnessSetHex: 'a0',
+            },
+          ],
+        },
+      }),
       // the credentials encoding in a sub-transaction body
       parseSignTransactionRequest({
         tx: {
