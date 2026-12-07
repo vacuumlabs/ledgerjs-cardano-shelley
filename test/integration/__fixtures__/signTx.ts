@@ -2406,8 +2406,18 @@ export const testsDijkstra: SignTxTestCase[] = [
     expectedResult: {
       txHashHex:
         '967585a6f9f6d762bc146055a7b6c076dfbb5104a3be973f76abe126b0442880',
-      // signatures pending a Speculos run
-      witnesses: [],
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '3a791dd983210232f2b997fd1b33f3c8cf21875943be2ecaf5767116f91be3decde3f67ee8713b4a0c23924106296bfadd3b6cf5633461bf54862a79ae19f40d',
+        },
+        {
+          path: str_to_path("1852'/1815'/0'/2/0"),
+          witnessSignatureHex:
+            '0d8879148165c29576633f562753cd05a69b692f71e201e785d272f79a6bcf64241e3ba3fc1017387707e005c2c4539f23153f7df3d3d2b6c03b42104bcc9c07',
+        },
+      ],
       auxiliaryDataSupplement: null,
     },
     appVersion: {supportedSince: APP_V9_0},
