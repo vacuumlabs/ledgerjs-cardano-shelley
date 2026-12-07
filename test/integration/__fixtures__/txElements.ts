@@ -15,7 +15,11 @@ import {bech32_to_hex, Networks} from '../../test_utils'
 import {buf_to_hex} from '../../../src/utils/serialize'
 
 export const inputs: Record<
-  'utxoByron' | 'utxoShelley' | 'utxoNonReasonable' | 'utxoMultisig',
+  | 'utxoByron'
+  | 'utxoShelley'
+  | 'utxoShelleyTestnet'
+  | 'utxoNonReasonable'
+  | 'utxoMultisig',
   TxInput
 > = {
   utxoByron: {
@@ -27,6 +31,12 @@ export const inputs: Record<
   utxoShelley: {
     txHashHex:
       '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b7',
+    outputIndex: 0,
+    path: str_to_path("1852'/1815'/0'/0/0"),
+  },
+  utxoShelleyTestnet: {
+    txHashHex:
+      'b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac25',
     outputIndex: 0,
     path: str_to_path("1852'/1815'/0'/0/0"),
   },
@@ -54,6 +64,7 @@ export const destinations: Record<
   | 'externalShelleyBaseKeyhashKeyhash'
   | 'externalShelleyBaseScripthashKeyhash'
   | 'externalShelleyBaseKeyhashScripthash'
+  | 'externalShelleyEnterpriseTestnet'
   | 'internalByronMainnet'
   | 'internalBaseWithStakingKeyHash'
   | 'internalBaseWithStakingPath'
@@ -115,6 +126,12 @@ export const destinations: Record<
       addressHex: bech32_to_hex(
         'addr1yyfatq352yhh7ctw7c3s33qpwrq3pvhcmqg0yvzq9308g9msqj6hs5cg8q8zmtpf2hfrfds25jmcvpta6k5nnpzrn5eqy6fknd',
       ),
+    },
+  },
+  externalShelleyEnterpriseTestnet: {
+    type: TxOutputDestinationType.THIRD_PARTY,
+    params: {
+      addressHex: '60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd10',
     },
   },
   internalByronMainnet: {
@@ -337,6 +354,7 @@ export const outputs: Record<
   | 'externalByronTestnet'
   | 'externalShelleyBaseKeyhashKeyhash'
   | 'externalShelleyBaseScripthashKeyhash'
+  | 'externalShelleyEnterpriseTestnet'
   | 'internalBaseWithStakingKeyHash'
   | 'internalBaseWithStakingPath'
   | 'internalBaseWithStakingPathBabbage'
@@ -398,6 +416,10 @@ export const outputs: Record<
   externalShelleyBaseScripthashKeyhash: {
     amount: 1,
     destination: destinations.externalShelleyBaseScripthashKeyhash,
+  },
+  externalShelleyEnterpriseTestnet: {
+    amount: 100000000,
+    destination: destinations.externalShelleyEnterpriseTestnet,
   },
   internalBaseWithStakingKeyHash: {
     amount: 7120787,

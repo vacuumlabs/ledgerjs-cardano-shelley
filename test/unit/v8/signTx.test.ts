@@ -13,6 +13,7 @@ import {
   alonzoTrezorRawTxHex,
   babbageOrdinaryExpectedChunkApdusHex,
   babbageOrdinaryExpectedInitApduHex,
+  babbageOrdinaryExpectedV9InitApduHex,
   babbageOrdinaryExpectedWitnessApdusHex,
   babbageOrdinaryExpectedWitnessPaths,
   babbageOrdinaryRawTxHex,
@@ -46,6 +47,12 @@ import {
   serializeBuiltChunkApdusHex,
   serializeBuiltInitApduHex,
   serializeBuiltWitnessApdusHex,
+  v8AppVersion,
+  v9AppVersion,
+  parsedSubTransactionAndGuardsSignTxRequest,
+  subTransactionAndGuardsExpectedV9InitApduHex,
+  subTransactionAndGuardsExpectedWitnessPaths,
+  subTransactionAndGuardsRawTxHex,
 } from '../__fixtures__/v8/signTx'
 import {testsCVoteRegistrationCIP36} from '../../../test/integration/__fixtures__/signTxCVote'
 
@@ -54,7 +61,7 @@ function exhaustSender(
   witnessPaths: typeof alonzoExpectedWitnessPaths,
   responses: Buffer[],
 ) {
-  const interaction = sendSignTx(request, witnessPaths)
+  const interaction = sendSignTx(v8AppVersion, request, witnessPaths)
   const yieldedHex: string[] = []
 
   let step = interaction.next()
@@ -167,6 +174,34 @@ describe('v8 signTx', () => {
     expect(
       serializeBuiltWitnessApdusHex(babbageOrdinaryExpectedWitnessPaths),
     ).to.deep.equal(babbageOrdinaryExpectedWitnessApdusHex)
+  })
+
+  it('serializes the sub-transaction and guards raw tx like the app Python builder', () => {
+    expect(
+      serializeTransactionRaw(
+        parsedSubTransactionAndGuardsSignTxRequest.tx,
+      ).toString('hex'),
+    ).to.equal(subTransactionAndGuardsRawTxHex)
+  })
+
+  it('builds the v9 sub-transaction and guards init APDU like the app Python builder', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedSubTransactionAndGuardsSignTxRequest,
+        subTransactionAndGuardsExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(subTransactionAndGuardsExpectedV9InitApduHex)
+  })
+
+  it('builds the v9 Babbage ordinary init APDU with the body kind and the sub-transaction and guard counts', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedBabbageOrdinarySignTxRequest,
+        babbageOrdinaryExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(babbageOrdinaryExpectedV9InitApduHex)
   })
 
   it('builds the CIP36 vote-key-hex APDUs like the Python fixture', () => {

@@ -2,7 +2,7 @@ import {expect} from 'chai'
 
 import type Ada from '../../src/Ada'
 import {isLedgerAppVersionAtLeast} from '../../src/validation/deviceCapabilities'
-import {APP_V8_1, getAda} from '../test_utils'
+import {APP_V8_1, APP_V9_0, getAda} from '../test_utils'
 
 describe('getVersion', () => {
   let ada: Ada = {} as Ada
@@ -23,9 +23,14 @@ describe('getVersion', () => {
       APP_V8_1.major,
       APP_V8_1.minor,
     )
+    const isV9 = isLedgerAppVersionAtLeast(
+      version,
+      APP_V9_0.major,
+      APP_V9_0.minor,
+    )
     const isAppXS = version.flags.isAppXS
 
-    expect(version.major).to.be.oneOf([7, 8])
+    expect(version.major).to.be.oneOf([7, 8, 9])
     expect(version.minor).to.be.at.least(0)
 
     expect(version.flags.isDebug).to.equal(true)
@@ -55,6 +60,8 @@ describe('getVersion', () => {
       supportsUnrestrictedTransaction: isV8,
       supportsPoolRegistrationAsPayer: isV8_1,
       supportsPoolRetirementAsPayer: isV8_1,
+      supportsSubTransactions: isV9,
+      supportsRequiredTopLevelGuards: isV9,
     })
   })
 })

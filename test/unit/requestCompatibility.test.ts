@@ -10,10 +10,14 @@ import {signOperationalCertificate} from '../../src/interactions/signOperational
 import {signTransaction} from '../../src/interactions/signTx'
 import {parseAddress} from '../../src/parsing/address'
 import {parseNativeScript} from '../../src/parsing/nativeScript'
-import {parseSignTransactionRequest} from '../../src/parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../src/parsing/transaction'
 import {
   AddressType,
   CertificateType,
+  CredentialParamsType,
   NativeScriptHashDisplayFormat,
   NativeScriptType,
   TransactionSigningMode,
@@ -23,6 +27,7 @@ import {
 } from '../../src/types/public'
 import type {
   Certificate,
+  RequiredTopLevelGuard,
   TxInput,
   TxOutputAlonzo,
   Voter,
@@ -51,6 +56,7 @@ const v7 = mkVersion(7, 1)
 const v7Xs = mkVersion(7, 1, true)
 const v7WithoutMessageSigning = mkVersion(7, 0)
 const v8 = mkVersion(8)
+const v9 = mkVersion(9)
 
 const byronAddressParams = parseAddress(
   {protocolMagic: 42, networkId: 0},
@@ -421,5 +427,39 @@ describe('request compatibility gating', () => {
     const v8Interaction = signTransaction(v8, unrestrictedRequest)
     const first = v8Interaction.next()
     expect(first.done).to.equal(false)
+  })
+
+  it('checks sub-transaction and required top-level guard support before dispatch', () => {
+    const subTransactionBody = {
+      network: baseTx.network,
+      inputs: baseTx.inputs,
+      outputs: baseTx.outputs,
+    }
+    const requiredTopLevelGuards: RequiredTopLevelGuard[] = [
+      {
+        credential: {
+          type: CredentialParamsType.KEY_HASH,
+          keyHashHex:
+            '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+        },
+      },
+    ]
+    const requests = [
+      parseSignSubTransactionRequest({tx: subTransactionBody}),
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [{body: subTransactionBody, witnessSetHex: 'a0'}],
+        },
+      }),
+      parseSignTransactionRequest({tx: {...baseTx, requiredTopLevelGuards}}),
+    ]
+
+    for (const request of requests) {
+      expect(() => signTransaction(v8, request).next()).to.throw(
+        DeviceVersionUnsupported,
+      )
+      expect(signTransaction(v9, request).next().done).to.equal(false)
+    }
   })
 })

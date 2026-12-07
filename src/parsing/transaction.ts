@@ -1,12 +1,16 @@
 import {InvalidData} from '../errors'
 import {InvalidDataReason} from '../errors/invalidDataReason'
 import type {
+  HexString,
+  ParsedNetwork,
+  Uint64_str,
   ParsedSigningRequest,
   ParsedTransaction,
   ParsedTransactionOptions,
   ParsedCertificate,
   ParsedInput,
   ParsedRequiredSigner,
+  ParsedRequiredTopLevelGuard,
   ParsedVote,
   ParsedVoter,
   ParsedVoterVotes,
@@ -21,13 +25,18 @@ import {
   SCRIPT_DATA_HASH_LENGTH,
   CredentialType,
   TX_HASH_LENGTH,
+  TxBodyKind,
 } from '../types/internal'
 import type {
+  SignSubTransactionRequest,
   SignTransactionRequest,
   Transaction,
   TransactionOptions,
   Certificate,
   RequiredSigner,
+  NestedSubTransaction,
+  RequiredTopLevelGuard,
+  SubTransaction,
   TxInput,
   Vote,
   Voter,
@@ -50,6 +59,7 @@ import {
   isArray,
   isObject,
   parseBIP32Path,
+  parseHexString,
   parseHexStringOfLength,
   parseInt64_str,
   parseBoolean,
@@ -61,7 +71,7 @@ import {
   parseCoin,
 } from '../utils/parse'
 import {parseCertificate} from './certificate'
-import {MAX_LOVELACE_SUPPLY_STR} from './constants'
+import {MAX_LOVELACE_SUPPLY_STR, UINT16_MAX} from './constants'
 import {parseNetwork} from './network'
 import {parseTokenBundle, parseTxOutput} from './output'
 import {parseTxAuxiliaryData} from './txAuxiliaryData'
@@ -262,6 +272,111 @@ function parseRequiredSigners(
   )
   return requiredSigners.map((requiredSigner) =>
     parseRequiredSigner(requiredSigner),
+  )
+}
+
+// The device reads a CBOR blob with a 16-bit length, and the length must not be 0
+function parseCborBlobHex(
+  value: unknown,
+  errMsg: InvalidDataReason,
+): HexString {
+  const hex = parseHexString(value, errMsg)
+  validate(hex.length > 0 && hex.length / 2 <= UINT16_MAX, errMsg)
+  return hex
+}
+
+function parseRequiredTopLevelGuard(
+  guard: RequiredTopLevelGuard,
+): ParsedRequiredTopLevelGuard {
+  validate(isObject(guard), InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID)
+  const datumHex =
+    guard.datumHex == null
+      ? null
+      : parseCborBlobHex(
+          guard.datumHex,
+          InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_DATUM,
+        )
+  return {
+    credential: parseCredential(
+      guard.credential,
+      InvalidDataReason.REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL,
+    ),
+    datumHex,
+  }
+}
+
+function parseRequiredTopLevelGuards(
+  guards: Array<RequiredTopLevelGuard>,
+): ParsedRequiredTopLevelGuard[] {
+  validate(
+    isArray(guards),
+    InvalidDataReason.REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY,
+  )
+  return guards.map((guard) => parseRequiredTopLevelGuard(guard))
+}
+
+// The parts of a sub-transaction except the body, which parseTransactionBody reads
+function parseNestedSubTransactionParts(subTransaction: NestedSubTransaction): {
+  txBody: SubTransaction
+  tagCborSets: boolean
+  witnessSetHex: HexString
+  auxiliaryDataHex: HexString | null
+} {
+  validate(isObject(subTransaction), InvalidDataReason.SUB_TRANSACTION_INVALID)
+  const {
+    body: txBody,
+    tagCborSets: txTagCborSets,
+    witnessSetHex: txWitnessSetHex,
+    auxiliaryDataHex: txAuxiliaryDataHex,
+    ...rest
+  } = subTransaction
+  // Reject an unknown field with a value, so that the device does not sign a
+  // body without it. Runtime values can have fields the type does not allow.
+  const unknownFields: Record<string, never> = rest
+  validate(
+    Object.values(unknownFields).every((value) => value == null),
+    InvalidDataReason.TX_UNKNOWN_FIELD,
+  )
+  validate(isObject(txBody), InvalidDataReason.SUB_TRANSACTION_INVALID)
+
+  return {
+    txBody,
+    tagCborSets:
+      txTagCborSets == null
+        ? false
+        : parseBoolean(
+            txTagCborSets,
+            InvalidDataReason.SUB_TRANSACTION_INVALID_TAG_CBOR_SETS,
+          ),
+    witnessSetHex: parseCborBlobHex(
+      txWitnessSetHex,
+      InvalidDataReason.SUB_TRANSACTION_INVALID_WITNESS_SET,
+    ),
+    auxiliaryDataHex:
+      txAuxiliaryDataHex == null
+        ? null
+        : parseCborBlobHex(
+            txAuxiliaryDataHex,
+            InvalidDataReason.SUB_TRANSACTION_INVALID_AUXILIARY_DATA,
+          ),
+  }
+}
+
+// The rules for a sub-transaction body in a transaction body
+function validateNestedSubTransactionBody(
+  body: ParsedTransaction,
+  network: ParsedNetwork,
+): void {
+  // the device takes the network of a sub-transaction from the transaction
+  validate(
+    body.network.networkId === network.networkId &&
+      body.network.protocolMagic === network.protocolMagic,
+    InvalidDataReason.SUB_TRANSACTION_NETWORK_MISMATCH,
+  )
+  // the device has no APDU exchange for CIP-36 registration data in a sub-transaction
+  validate(
+    body.auxiliaryData?.type !== TxAuxiliaryDataType.CIP36_REGISTRATION,
+    InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
   )
 }
 
@@ -545,6 +660,30 @@ function inferOrdinaryOrMultisigFromTx(
   return mode
 }
 
+function inferOrdinaryOrMultisigFromBodies(
+  bodies: ParsedTransaction[],
+):
+  | TransactionSigningMode.ORDINARY_TRANSACTION
+  | TransactionSigningMode.MULTISIG_TRANSACTION
+  | null {
+  let mode:
+    | TransactionSigningMode.ORDINARY_TRANSACTION
+    | TransactionSigningMode.MULTISIG_TRANSACTION
+    | null = null
+  for (const body of bodies) {
+    const bodyMode = inferOrdinaryOrMultisigFromTx(body)
+    if (bodyMode == null) {
+      continue
+    }
+    // All bodies must agree on a unique ordinary-vs-multisig interpretation.
+    if (mode != null && mode !== bodyMode) {
+      throw new InvalidData(InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE)
+    }
+    mode = bodyMode
+  }
+  return mode
+}
+
 function inferOrdinaryOrMultisigFromWitnessPaths(
   additionalWitnessPaths: ValidBIP32Path[],
 ):
@@ -601,12 +740,16 @@ function inferSigningMode(
     return poolRetirementMode
   }
 
+  // The signing mode applies to the transaction body and to each
+  // sub-transaction body, so the generic modes consider all of them.
+  const bodies = [tx, ...tx.subTransactions.map(({body}) => body)]
+
   // Plutus signals are unambiguous and do not need witness-path inspection.
-  if (hasPlutusFields(tx)) {
+  if (bodies.some(hasPlutusFields)) {
     return TransactionSigningMode.PLUTUS_TRANSACTION
   }
 
-  const txMode = inferOrdinaryOrMultisigFromTx(tx)
+  const txMode = inferOrdinaryOrMultisigFromBodies(bodies)
   const witnessMode = inferOrdinaryOrMultisigFromWitnessPaths(
     additionalWitnessPaths,
   )
@@ -629,7 +772,24 @@ function inferSigningMode(
   throw new InvalidData(InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE)
 }
 
-export function parseTransaction(tx: Transaction): ParsedTransaction {
+// The fields that a sub-transaction body does not have are optional here,
+// so that both public types fit; the body kind decides which are allowed.
+type TransactionBody = SubTransaction &
+  Partial<
+    Pick<
+      Transaction,
+      | 'fee'
+      | 'collateralInputs'
+      | 'collateralOutput'
+      | 'totalCollateral'
+      | 'subTransactions'
+    >
+  >
+
+function parseTransactionBody(
+  tx: TransactionBody,
+  bodyKind: TxBodyKind,
+): ParsedTransaction {
   const {
     network: txNetwork,
     inputs: txInputs,
@@ -651,6 +811,8 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures: txVotingProcedures,
     treasury: txTreasury,
     donation: txDonation,
+    subTransactions: txSubTransactions,
+    requiredTopLevelGuards: txRequiredTopLevelGuards,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -672,7 +834,14 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
   const outputs = txOutputs.map((o) => parseTxOutput(o, txNetwork))
 
   // fee
-  const fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  const isSubTransaction = bodyKind === TxBodyKind.SUB_TRANSACTION
+  let fee: Uint64_str | null = null
+  if (isSubTransaction) {
+    validate(txFee == null, InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED)
+  } else {
+    validate(txFee != null, InvalidDataReason.FEE_INVALID)
+    fee = parseCoin(txFee, InvalidDataReason.FEE_INVALID)
+  }
 
   //  ttl
   const ttl =
@@ -716,6 +885,22 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           SCRIPT_DATA_HASH_LENGTH,
           InvalidDataReason.SCRIPT_DATA_HASH_WRONG_LENGTH,
         )
+
+  // collateral fields
+  if (isSubTransaction) {
+    validate(
+      txCollateralInputs == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED,
+    )
+    validate(
+      txCollateralOutput == null,
+      InvalidDataReason.SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED,
+    )
+    validate(
+      txTotalCollateral == null,
+      InvalidDataReason.SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED,
+    )
+  }
 
   // collateral inputs
   const collateralInputs = parseCollateralInputs(txCollateralInputs ?? [])
@@ -777,6 +962,31 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
           InvalidDataReason.DONATION_NOT_VALID,
         )
 
+  // sub-transactions
+  if (isSubTransaction) {
+    validate(
+      txSubTransactions == null,
+      InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
+    )
+  }
+  validate(
+    isArray(txSubTransactions ?? []),
+    InvalidDataReason.SUB_TRANSACTIONS_NOT_ARRAY,
+  )
+  const subTransactions = (txSubTransactions ?? []).map((subTransaction) => {
+    const {txBody, ...blobs} = parseNestedSubTransactionParts(subTransaction)
+    // a sub-transaction body has the transaction body fields, so this parser reads it
+    const body = parseTransactionBody(txBody, TxBodyKind.SUB_TRANSACTION)
+    validateNestedSubTransactionBody(body, network)
+    return {body, ...blobs}
+  })
+
+  // required top-level guards
+  // we can't check here, but guard map keys (credentials) should be in CBOR canonical ordering
+  const requiredTopLevelGuards = parseRequiredTopLevelGuards(
+    txRequiredTopLevelGuards ?? [],
+  )
+
   return {
     network,
     inputs,
@@ -798,7 +1008,13 @@ export function parseTransaction(tx: Transaction): ParsedTransaction {
     votingProcedures,
     treasury,
     donation,
+    subTransactions,
+    requiredTopLevelGuards,
   }
+}
+
+export function parseTransaction(tx: Transaction): ParsedTransaction {
+  return parseTransactionBody(tx, TxBodyKind.TRANSACTION)
 }
 
 function parseTxOptions(
@@ -815,19 +1031,10 @@ function parseTxOptions(
   }
 }
 
-export function parseSignTransactionRequest(
-  request: SignTransactionRequest,
-): ParsedSigningRequest {
-  const tx = parseTransaction(request.tx)
-  const additionalWitnessPaths = parseAdditionalWitnessPaths(
-    request.additionalWitnessPaths ?? [],
-  )
-  const signingMode =
-    request.signingMode != null
-      ? parseSigningMode(request.signingMode)
-      : inferSigningMode(tx, additionalWitnessPaths)
-  const options = parseTxOptions(request.options)
-
+function validateTxForSigningMode(
+  tx: ParsedTransaction,
+  signingMode: TransactionSigningMode,
+): void {
   // Additional restrictions based on signing mode
   switch (signingMode) {
     case TransactionSigningMode.ORDINARY_TRANSACTION: {
@@ -1177,6 +1384,18 @@ export function parseSignTransactionRequest(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1282,6 +1501,18 @@ export function parseSignTransactionRequest(
       validate(
         tx.donation == null,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DONATION_NOT_ALLOWED,
+      )
+
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
       )
 
       break
@@ -1393,6 +1624,18 @@ export function parseSignTransactionRequest(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1502,6 +1745,18 @@ export function parseSignTransactionRequest(
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DONATION_NOT_ALLOWED,
       )
 
+      // cannot have sub-transactions in the tx
+      validate(
+        tx.subTransactions.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have required top-level guards in the tx
+      validate(
+        tx.requiredTopLevelGuards.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1571,6 +1826,68 @@ export function parseSignTransactionRequest(
     default:
       unreachable(signingMode)
   }
+}
 
-  return {tx, signingMode, additionalWitnessPaths, options}
+export function parseSignTransactionRequest(
+  request: SignTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransaction(request.tx)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  // the device applies the signing mode rules also to each sub-transaction body
+  validateTxForSigningMode(tx, signingMode)
+  for (const subTransaction of tx.subTransactions) {
+    validateTxForSigningMode(subTransaction.body, signingMode)
+  }
+
+  return {
+    tx,
+    bodyKind: TxBodyKind.TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
+}
+
+const POOL_SIGNING_MODES: TransactionSigningMode[] = [
+  TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+  TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR,
+  TransactionSigningMode.POOL_REGISTRATION_AS_PAYER,
+  TransactionSigningMode.POOL_RETIREMENT_AS_PAYER,
+]
+
+export function parseSignSubTransactionRequest(
+  request: SignSubTransactionRequest,
+): ParsedSigningRequest {
+  const tx = parseTransactionBody(request.tx, TxBodyKind.SUB_TRANSACTION)
+  const additionalWitnessPaths = parseAdditionalWitnessPaths(
+    request.additionalWitnessPaths ?? [],
+  )
+  const signingMode =
+    request.signingMode != null
+      ? parseSigningMode(request.signingMode)
+      : inferSigningMode(tx, additionalWitnessPaths)
+  const options = parseTxOptions(request.options)
+
+  // the device denies the pool signing modes for a sub-transaction body
+  validate(
+    !POOL_SIGNING_MODES.includes(signingMode),
+    InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+  )
+  validateTxForSigningMode(tx, signingMode)
+
+  return {
+    tx,
+    bodyKind: TxBodyKind.SUB_TRANSACTION,
+    signingMode,
+    additionalWitnessPaths,
+    options,
+  }
 }

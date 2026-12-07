@@ -43,7 +43,10 @@ import {
   parseNativeScriptHashDisplayFormat,
 } from './parsing/nativeScript'
 import {parseOperationalCertificate} from './parsing/operationalCertificate'
-import {parseSignTransactionRequest} from './parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from './parsing/transaction'
 import {MAINNET_NETWORK_ID, TESTNET_NETWORK_ID} from './networkConstants'
 import type {
   ParsedAddressParams,
@@ -72,6 +75,7 @@ import type {
   Serial,
   SignedCIP36VoteData,
   SignedTransactionData,
+  SignSubTransactionRequest,
   SignTransactionRequest,
   Version,
 } from './types/public'
@@ -201,6 +205,7 @@ export class Ada {
       'getSerial',
       'getExtendedPublicKeys',
       'signTransaction',
+      'signSubTransaction',
       'deriveAddress',
       'showAddress',
       'signOperationalCertificate',
@@ -375,6 +380,14 @@ export class Ada {
     return interactWithDevice(this._signTx(parsedRequest), this._send)
   }
 
+  async signSubTransaction(
+    request: SignSubTransactionRequest,
+  ): Promise<SignSubTransactionResponse> {
+    const parsedRequest = parseSignSubTransactionRequest(request)
+
+    return interactWithDevice(this._signTx(parsedRequest), this._send)
+  }
+
   /** @ignore */
   *_signTx(request: ParsedSigningRequest): Interaction<SignedTransactionData> {
     const version = yield* getVersion()
@@ -531,6 +544,14 @@ export type GetSerialResponse = Serial
  * @see [[SignTransactionRequest]]
  */
 export type SignTransactionResponse = SignedTransactionData
+
+/**
+ * Sign sub-transaction ([[Ada.signSubTransaction]]) response data.
+ * The `txHashHex` is the sub-transaction ID.
+ * @category Main
+ * @see [[SignSubTransactionRequest]]
+ */
+export type SignSubTransactionResponse = SignedTransactionData
 
 /**
  * Sign operational certificate ([[Ada.signOperationalCertificate]]) request data
