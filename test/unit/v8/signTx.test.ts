@@ -49,6 +49,10 @@ import {
   serializeBuiltWitnessApdusHex,
   v8AppVersion,
   v9AppVersion,
+  parsedSubTransactionAndGuardsSignTxRequest,
+  subTransactionAndGuardsExpectedV9InitApduHex,
+  subTransactionAndGuardsExpectedWitnessPaths,
+  subTransactionAndGuardsRawTxHex,
 } from '../__fixtures__/v8/signTx'
 import {testsCVoteRegistrationCIP36} from '../../../test/integration/__fixtures__/signTxCVote'
 
@@ -170,6 +174,24 @@ describe('v8 signTx', () => {
     expect(
       serializeBuiltWitnessApdusHex(babbageOrdinaryExpectedWitnessPaths),
     ).to.deep.equal(babbageOrdinaryExpectedWitnessApdusHex)
+  })
+
+  it('serializes the sub-transaction and guards raw tx like the app Python builder', () => {
+    expect(
+      serializeTransactionRaw(
+        parsedSubTransactionAndGuardsSignTxRequest.tx,
+      ).toString('hex'),
+    ).to.equal(subTransactionAndGuardsRawTxHex)
+  })
+
+  it('builds the v9 sub-transaction and guards init APDU like the app Python builder', () => {
+    expect(
+      serializeBuiltInitApduHex(
+        parsedSubTransactionAndGuardsSignTxRequest,
+        subTransactionAndGuardsExpectedWitnessPaths,
+        v9AppVersion,
+      ),
+    ).to.equal(subTransactionAndGuardsExpectedV9InitApduHex)
   })
 
   it('builds the v9 Babbage ordinary init APDU with the body kind and the sub-transaction and guard counts', () => {
