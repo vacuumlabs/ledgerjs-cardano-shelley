@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 - support for the guard native script type (requires Ledger app v9.0)
 - support for guards (required signers) in the credentials encoding (requires Ledger app v9.0)
+- support for sub-transactions in transactions and for required top-level guards in sub-transaction bodies (CIP-118, requires Ledger app v9.0); a transaction body with required top-level guards is rejected
+- `signSubTransaction` to sign a sub-transaction body, with the sub-transaction ID as `txHashHex` (requires Ledger app v9.0)
+
+### Changed
+
+- the signing mode rules and the signing mode inference apply only to the transaction body; a sub-transaction body in a transaction body has its own rules: no paths in inputs, stake pool voters and pool retirement certificates, other key paths shown but not witnessed, no pool registration certificates, own outputs allowed in all signing modes, and its own required signers format
+- pool signing modes reject sub-transactions
 
 
 ## [8.2.0](https://github.com/cardano-foundation/ledgerjs-hw-app-cardano/compare/v8.1.0...v8.2.0) - [November 24th 2026]
