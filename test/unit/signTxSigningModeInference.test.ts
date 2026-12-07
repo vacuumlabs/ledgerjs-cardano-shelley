@@ -1,7 +1,11 @@
 import {expect} from 'chai'
 
 import {InvalidData, InvalidDataReason} from '../../src/errors'
-import {parseSignTransactionRequest} from '../../src/parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../src/parsing/transaction'
+import {TxBodyKind} from '../../src/types/internal'
 import {
   AddressType,
   CertificateType,
@@ -9,6 +13,7 @@ import {
   PoolKeyType,
   PoolOwnerType,
   PoolRewardAccountType,
+  type SubTransaction,
   type Transaction,
   TransactionSigningMode,
   TxOutputDestinationType,
@@ -56,6 +61,13 @@ const baseTx: Transaction = {
   ],
   outputs: [thirdPartyOutput],
   fee: 42,
+  ttl: 10,
+}
+
+const baseSubTx: SubTransaction = {
+  network: baseTx.network,
+  inputs: baseTx.inputs,
+  outputs: baseTx.outputs,
   ttl: 10,
 }
 
@@ -624,6 +636,62 @@ describe('sign tx signing mode inference', () => {
           additionalWitnessPaths: [[0x8000073e, 0x80000717, 0x80000000, 0, 0]],
         }),
       InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE,
+    )
+  })
+
+  it('infers ordinary mode for a sub-transaction body', () => {
+    const parsed = parseSignSubTransactionRequest({
+      tx: {...baseSubTx, outputs: [deviceOwnedOutput]},
+    })
+
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.ORDINARY_TRANSACTION,
+    )
+    expect(parsed.bodyKind).to.equal(TxBodyKind.SUB_TRANSACTION)
+    expect(parsed.tx.fee).to.equal(null)
+  })
+
+  it('rejects a fee in a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: {...baseSubTx, fee: 42} as SubTransaction,
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+        }),
+      InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED,
+    )
+  })
+
+  it('rejects an explicit pool signing mode for a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: baseSubTx,
+          signingMode: TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+        }),
+      InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+    )
+  })
+
+  it('rejects an inferred pool signing mode for a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: {
+            ...baseSubTx,
+            certificates: [
+              {
+                type: CertificateType.STAKE_POOL_RETIREMENT,
+                params: {
+                  poolKeyHash:
+                    '13381d918ec0283ceeff60f7f4fc21e1540e053ccf8a77307a7a32ad',
+                  retirementEpoch: 42,
+                },
+              },
+            ],
+          },
+        }),
+      InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
     )
   })
 })
