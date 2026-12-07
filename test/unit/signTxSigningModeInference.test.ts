@@ -13,6 +13,7 @@ import {
   PoolKeyType,
   PoolOwnerType,
   PoolRewardAccountType,
+  type RequiredTopLevelGuard,
   type SubTransaction,
   type Transaction,
   TransactionSigningMode,
@@ -20,6 +21,13 @@ import {
   TxRequiredSignerType,
   type TxOutputAlonzo,
 } from '../../src/types/public'
+import type {SignTxTestCase} from '../integration/__fixtures__/signTx'
+import {
+  poolRegistrationOperatorTestCases,
+  poolRegistrationOwnerTestCases,
+  poolRegistrationPayerTestCases,
+  poolRetirementPayerTestCases,
+} from '../integration/__fixtures__/signTxPoolRegistration'
 
 const deviceOwnedOutput: TxOutputAlonzo = {
   destination: {
@@ -69,6 +77,13 @@ const baseSubTx: SubTransaction = {
   inputs: baseTx.inputs,
   outputs: baseTx.outputs,
   ttl: 10,
+}
+
+const requiredTopLevelGuard: RequiredTopLevelGuard = {
+  credential: {
+    type: CredentialParamsType.KEY_HASH,
+    keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+  },
 }
 
 function expectInvalidData(fn: () => unknown, reason: InvalidDataReason): void {
@@ -692,6 +707,112 @@ describe('sign tx signing mode inference', () => {
           },
         }),
       InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+    )
+  })
+
+  it('pool modes reject sub-transactions and required top-level guards', () => {
+    const cases: Array<[SignTxTestCase, InvalidDataReason, InvalidDataReason]> =
+      [
+        [
+          poolRegistrationOwnerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+        ],
+        [
+          poolRegistrationOperatorTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+        ],
+        [
+          poolRegistrationPayerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+        ],
+        [
+          poolRetirementPayerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+        ],
+      ]
+    for (const [
+      {tx, signingMode},
+      subTransactionsReason,
+      guardsReason,
+    ] of cases) {
+      // the sub-transaction body has the network of the transaction, so that the parsing accepts it
+      const subTransaction = {
+        body: {network: tx.network, inputs: tx.inputs, outputs: tx.outputs},
+        witnessSetHex: 'a0',
+      }
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {...tx, subTransactions: [subTransaction]},
+            signingMode,
+          }),
+        subTransactionsReason,
+      )
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {...tx, requiredTopLevelGuards: [requiredTopLevelGuard]},
+            signingMode,
+          }),
+        guardsReason,
+      )
+    }
+  })
+
+  it('infers plutus mode from plutus-only fields in a sub-transaction body', () => {
+    const parsed = parseSignTransactionRequest({
+      tx: {
+        ...baseTx,
+        subTransactions: [
+          {
+            body: {
+              ...baseSubTx,
+              scriptDataHashHex:
+                '0123456789012345678901234567890123456789012345678901234567890123',
+            },
+            witnessSetHex: 'a0',
+          },
+        ],
+      },
+    })
+
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.PLUTUS_TRANSACTION,
+    )
+  })
+
+  it('applies the signing mode rules to each sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx: {
+            ...baseTx,
+            subTransactions: [
+              {
+                body: {
+                  ...baseSubTx,
+                  withdrawals: [
+                    {
+                      stakeCredential: {
+                        type: CredentialParamsType.KEY_HASH,
+                        keyHashHex:
+                          '1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c',
+                      },
+                      amount: 10,
+                    },
+                  ],
+                },
+                witnessSetHex: 'a0',
+              },
+            ],
+          },
+        }),
+      InvalidDataReason.SIGN_MODE_ORDINARY__WITHDRAWAL_ONLY_AS_PATH,
     )
   })
 })
