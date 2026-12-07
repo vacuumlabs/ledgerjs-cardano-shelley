@@ -35,6 +35,8 @@ export type SignTxTestCase = {
   expectedResult: SignedTransactionData
   appVersion?: AppVersionOverride
   requiresExpertMode?: boolean
+  // sign the tx with Ada.signSubTransaction
+  signSubTransaction?: boolean
 }
 
 export const testsByron: SignTxTestCase[] = [
@@ -2416,6 +2418,32 @@ export const testsDijkstra: SignTxTestCase[] = [
           path: str_to_path("1852'/1815'/0'/2/0"),
           witnessSignatureHex:
             '0d8879148165c29576633f562753cd05a69b692f71e201e785d272f79a6bcf64241e3ba3fc1017387707e005c2c4539f23153f7df3d3d2b6c03b42104bcc9c07',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_sub_tx',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelleyTestnet],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+    } as SignTxTestCase['tx'],
+    signSubTransaction: true,
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    options: {tagCborSets: true},
+    txBody:
+      'a200d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e100',
+    expectedResult: {
+      txHashHex:
+        'c0c890b2807f81a51181eab4a8fb6df6b822fe919049beef7fa19d81a218556b',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '40374f5519793bf2cbb89b9e8c2099b942222eeca2458cf40ab4ba18e5ae14b6f3292a0fe797204bb9a6265f0f620407dd5073be8cf7a875cd35dd2bc2ca9702',
         },
       ],
       auxiliaryDataSupplement: null,

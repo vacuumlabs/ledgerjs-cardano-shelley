@@ -230,6 +230,8 @@ type SignTxPositiveCase = {
   expectedResult: SignedTransactionData
   appVersion?: AppVersionOverride
   requiresExpertMode?: boolean
+  // sign the tx with Ada.signSubTransaction
+  signSubTransaction?: boolean
 }
 
 function assertSignTxRejectCase(
@@ -391,7 +393,14 @@ export function describeSignTxPositiveTest(
         expectedResult,
         appVersion,
         requiresExpertMode,
+        signSubTransaction,
       } = testCase
+      const sign = () => {
+        const request = {tx, signingMode, additionalWitnessPaths, options}
+        return signSubTransaction
+          ? ada.signSubTransaction(request)
+          : ada.signTransaction(request)
+      }
       it(`${testName} [${signingMode}]`, async () => {
         if (!txBody) {
           expect.fail(`No tx body given for fixture: ${testName}`)
@@ -402,12 +411,7 @@ export function describeSignTxPositiveTest(
         const isAppXS = version.flags.isAppXS
 
         if (!isSupportedByApp(version, appVersion)) {
-          const response = ada.signTransaction({
-            tx,
-            signingMode,
-            additionalWitnessPaths,
-            options,
-          })
+          const response = sign()
           await expect(response).to.be.rejectedWith(DeviceVersionUnsupported)
           return
         }
@@ -416,12 +420,7 @@ export function describeSignTxPositiveTest(
           await setDebugSettings(ada, version, {expertMode: true})
         }
         try {
-          const response = ada.signTransaction({
-            tx,
-            signingMode,
-            additionalWitnessPaths,
-            options,
-          })
+          const response = sign()
 
           if (isAppXS && (appVersion?.unsupportedInAppXS ?? false)) {
             await expect(response).to.be.rejectedWith(DeviceVersionUnsupported)
