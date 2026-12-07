@@ -1448,7 +1448,7 @@ export type DeviceCompatibility = {
    */
   supportsSubTransactions: boolean
   /**
-   * Whether we support required top-level guards in a transaction body (app v9+)
+   * Whether we support required top-level guards in a sub-transaction body (app v9+)
    */
   supportsRequiredTopLevelGuards: boolean
 }
@@ -1965,11 +1965,6 @@ export type Transaction = {
    * Sub-transactions.
    */
   subTransactions?: Array<NestedSubTransaction> | null
-  /**
-   * Required top-level guards (if any).
-   * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
-   */
-  requiredTopLevelGuards?: Array<RequiredTopLevelGuard> | null
 }
 
 /**
@@ -1984,7 +1979,13 @@ export type SubTransaction = Omit<
   | 'collateralOutput'
   | 'totalCollateral'
   | 'subTransactions'
->
+> & {
+  /**
+   * Required top-level guards (if any).
+   * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
+   */
+  requiredTopLevelGuards?: Array<RequiredTopLevelGuard> | null
+}
 
 /**
  * Sub-transaction in a transaction body.
@@ -2222,6 +2223,34 @@ export type SignTransactionRequest = {
   additionalWitnessPaths?: BIP32Path[]
   /**
    * Additional options used in transaction processing (e.g. details of serialization).
+   */
+  options?: TransactionOptions
+}
+
+/**
+ * Sub-transaction signing request.
+ * This represents the sub-transaction body user wants to sign.
+ * The pool signing modes are not allowed.
+ * @category Basic types
+ * @see [[SubTransaction]]
+ */
+export type SignSubTransactionRequest = {
+  /**
+   * Sub-transaction body to be signed
+   */
+  tx: SubTransaction
+  /**
+   * Mode in which we want to sign the sub-transaction.
+   * The pool modes are not allowed.
+   * If omitted, the mode is inferred from the sub-transaction contents and witness paths.
+   */
+  signingMode?: TransactionSigningMode
+  /**
+   * Additional witness paths that are not gathered from the sub-transaction body, eg. mint witnesses
+   */
+  additionalWitnessPaths?: BIP32Path[]
+  /**
+   * Additional options used in sub-transaction processing (e.g. details of serialization).
    */
   options?: TransactionOptions
 }

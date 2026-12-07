@@ -6,7 +6,10 @@ import {parseCertificate} from '../../src/parsing/certificate'
 import {parseCVote} from '../../src/parsing/cVote'
 import {parseNativeScript} from '../../src/parsing/nativeScript'
 import {parsePoolParams} from '../../src/parsing/poolRegistration'
-import {parseSignTransactionRequest} from '../../src/parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../src/parsing/transaction'
 import type {
   NativeScript,
   NestedSubTransaction,
@@ -764,12 +767,12 @@ describe('advancedParseTest', () => {
     },
   }
   const parseWithRequiredTopLevelGuards = (requiredTopLevelGuards: unknown) =>
-    parseSignTransactionRequest({
+    parseSignSubTransactionRequest({
       signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
-      tx: {...shelleyBase, requiredTopLevelGuards} as Transaction,
+      tx: {...subTransactionBody, requiredTopLevelGuards} as SubTransaction,
     })
 
-  it('parses required top-level guards in a transaction body and a sub-transaction body', () => {
+  it('parses required top-level guards in a sub-transaction body', () => {
     const datumHex = 'd87980'
     const guards = [requiredTopLevelGuard, {...requiredTopLevelGuard, datumHex}]
 
@@ -777,7 +780,6 @@ describe('advancedParseTest', () => {
       signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
       tx: {
         ...shelleyBase,
-        requiredTopLevelGuards: guards,
         subTransactions: [
           {
             ...subTransaction,
@@ -788,8 +790,8 @@ describe('advancedParseTest', () => {
     })
 
     for (const parsedGuards of [
-      tx.requiredTopLevelGuards,
       tx.subTransactions[0].body.requiredTopLevelGuards,
+      parseWithRequiredTopLevelGuards(guards).tx.requiredTopLevelGuards,
     ]) {
       expect(parsedGuards.map((guard) => guard.datumHex)).to.deep.equal([
         null,
@@ -835,5 +837,32 @@ describe('advancedParseTest', () => {
         parseWithRequiredTopLevelGuards(requiredTopLevelGuards),
       ).to.throw(reason)
     }
+  })
+
+  it('rejects required top-level guards in a transaction body', () => {
+    const cases: Array<[Transaction, InvalidDataReason]> = [
+      [
+        {
+          ...shelleyBase,
+          requiredTopLevelGuards: [requiredTopLevelGuard],
+        } as Transaction,
+        InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      ],
+    ]
+    for (const [tx, reason] of cases) {
+      expect(() =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx,
+        }),
+      ).to.throw(reason)
+    }
+    // an empty list is the same as no guards
+    expect(
+      parseSignTransactionRequest({
+        signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+        tx: {...shelleyBase, requiredTopLevelGuards: []} as Transaction,
+      }).tx.requiredTopLevelGuards,
+    ).to.deep.equal([])
   })
 })

@@ -11,7 +11,7 @@ import type {
   ValidBIP32Path,
   Version,
 } from '../types/internal'
-import {CredentialType} from '../types/internal'
+import {CredentialType, TxBodyKind} from '../types/internal'
 import {
   AddressType,
   CertificateType,
@@ -453,6 +453,13 @@ export function ensureSignTxRequestSupported(
 
   if (request.tx.donation !== null && !compatibility.supportsConway) {
     unsupported(version, 'Treasury donation')
+  }
+
+  if (
+    request.bodyKind === TxBodyKind.SUB_TRANSACTION &&
+    !compatibility.supportsSubTransactions
+  ) {
+    unsupported(version, 'Sub-transaction signing')
   }
 
   if (

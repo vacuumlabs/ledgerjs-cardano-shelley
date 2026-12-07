@@ -181,11 +181,14 @@ export enum InvalidDataReason {
   SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED = 'collateral inputs not allowed in a sub-transaction body',
   SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED = 'collateral output not allowed in a sub-transaction body',
   SUB_TRANSACTION_TOTAL_COLLATERAL_NOT_ALLOWED = 'total collateral not allowed in a sub-transaction body',
+  SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED = 'pool signing modes not allowed for a sub-transaction body',
+  SUB_TRANSACTION_SCRIPT_DATA_HASH_NOT_ALLOWED = 'script data hash not allowed for a sub-transaction body in TransactionSigningMode.ORDINARY_TRANSACTION and TransactionSigningMode.MULTISIG_TRANSACTION',
   SUB_TRANSACTION_POOL_REGISTRATION_NOT_ALLOWED = 'pool registration not allowed in a sub-transaction in a transaction body',
   SUB_TRANSACTION_INPUT_PATH_NOT_ALLOWED = 'inputs given by path not allowed in a sub-transaction in a transaction body',
   SUB_TRANSACTION_POOL_RETIREMENT_POOL_KEY_PATH_NOT_ALLOWED = 'pool retirement pool key given by path not allowed in a sub-transaction in a transaction body',
   SUB_TRANSACTION_STAKE_POOL_VOTER_PATH_NOT_ALLOWED = 'stake pool voter given by path not allowed in a sub-transaction in a transaction body',
 
+  TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED = 'required top-level guards allowed only in a sub-transaction body',
   REQUIRED_TOP_LEVEL_GUARDS_NOT_ARRAY = 'required top-level guards not an array',
   REQUIRED_TOP_LEVEL_GUARD_INVALID = 'invalid required top-level guard object',
   REQUIRED_TOP_LEVEL_GUARD_INVALID_CREDENTIAL = 'invalid required top-level guard credential',
@@ -236,7 +239,6 @@ export enum InvalidDataReason {
   SIGN_MODE_POOL_OWNER__TREASURY_NOT_ALLOWED = 'treasury amount not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OWNER',
   SIGN_MODE_POOL_OWNER__DONATION_NOT_ALLOWED = 'treasury donation not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OWNER',
   SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OWNER',
-  SIGN_MODE_POOL_OWNER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED = 'required top-level guards not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OWNER',
 
   SIGN_MODE_POOL_OPERATOR__DATUM_NOT_ALLOWED = 'datum in outputs not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
   SIGN_MODE_POOL_OPERATOR__REFERENCE_SCRIPT_NOT_ALLOWED = 'reference script in outputs not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
@@ -255,7 +257,6 @@ export enum InvalidDataReason {
   SIGN_MODE_POOL_OPERATOR__TREASURY_NOT_ALLOWED = 'treasury amount not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
   SIGN_MODE_POOL_OPERATOR__DONATION_NOT_ALLOWED = 'treasury donation not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
   SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
-  SIGN_MODE_POOL_OPERATOR__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED = 'required top-level guards not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_OPERATOR',
 
   SIGN_MODE_POOL_PAYER__DATUM_NOT_ALLOWED = 'datum in outputs not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
   SIGN_MODE_POOL_PAYER__REFERENCE_SCRIPT_NOT_ALLOWED = 'reference script in outputs not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
@@ -274,7 +275,6 @@ export enum InvalidDataReason {
   SIGN_MODE_POOL_PAYER__TREASURY_NOT_ALLOWED = 'treasury amount not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
   SIGN_MODE_POOL_PAYER__DONATION_NOT_ALLOWED = 'treasury donation not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
   SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
-  SIGN_MODE_POOL_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED = 'required top-level guards not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
   SIGN_MODE_POOL_PAYER__CIP36_REGISTRATION_NOT_ALLOWED = 'CIP-36 registration not allowed in TransactionSigningMode.POOL_REGISTRATION_AS_PAYER',
 
   SIGN_MODE_POOL_RETIREMENT_PAYER__DATUM_NOT_ALLOWED = 'datum in outputs not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
@@ -293,7 +293,6 @@ export enum InvalidDataReason {
   SIGN_MODE_POOL_RETIREMENT_PAYER__TREASURY_NOT_ALLOWED = 'treasury amount not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
   SIGN_MODE_POOL_RETIREMENT_PAYER__DONATION_NOT_ALLOWED = 'treasury donation not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
   SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
-  SIGN_MODE_POOL_RETIREMENT_PAYER__REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED = 'required top-level guards not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
   SIGN_MODE_POOL_RETIREMENT_PAYER__CIP36_REGISTRATION_NOT_ALLOWED = 'CIP-36 registration not allowed in TransactionSigningMode.POOL_RETIREMENT_AS_PAYER',
 
   SIGN_MODE_PLUTUS__DEVICE_OWNED_ADDRESS_NOT_ALLOWED = 'outputs given by path not allowed in TransactionSigningMode.PLUTUS_TRANSACTION',
