@@ -1,7 +1,11 @@
 import {expect} from 'chai'
 
 import {InvalidData, InvalidDataReason} from '../../src/errors'
-import {parseSignTransactionRequest} from '../../src/parsing/transaction'
+import {
+  parseSignSubTransactionRequest,
+  parseSignTransactionRequest,
+} from '../../src/parsing/transaction'
+import {TxBodyKind} from '../../src/types/internal'
 import {
   AddressType,
   CertificateType,
@@ -9,12 +13,23 @@ import {
   PoolKeyType,
   PoolOwnerType,
   PoolRewardAccountType,
+  type RequiredTopLevelGuard,
+  type SubTransaction,
   type Transaction,
   TransactionSigningMode,
   TxOutputDestinationType,
   TxRequiredSignerType,
   type TxOutputAlonzo,
+  VoteOption,
+  VoterType,
 } from '../../src/types/public'
+import type {SignTxTestCase} from '../integration/__fixtures__/signTx'
+import {
+  poolRegistrationOperatorTestCases,
+  poolRegistrationOwnerTestCases,
+  poolRegistrationPayerTestCases,
+  poolRetirementPayerTestCases,
+} from '../integration/__fixtures__/signTxPoolRegistration'
 
 const deviceOwnedOutput: TxOutputAlonzo = {
   destination: {
@@ -57,6 +72,20 @@ const baseTx: Transaction = {
   outputs: [thirdPartyOutput],
   fee: 42,
   ttl: 10,
+}
+
+const baseSubTx: SubTransaction = {
+  network: baseTx.network,
+  inputs: baseTx.inputs,
+  outputs: baseTx.outputs,
+  ttl: 10,
+}
+
+const requiredTopLevelGuard: RequiredTopLevelGuard = {
+  credential: {
+    type: CredentialParamsType.KEY_HASH,
+    keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+  },
 }
 
 function expectInvalidData(fn: () => unknown, reason: InvalidDataReason): void {
@@ -624,6 +653,327 @@ describe('sign tx signing mode inference', () => {
           additionalWitnessPaths: [[0x8000073e, 0x80000717, 0x80000000, 0, 0]],
         }),
       InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE,
+    )
+  })
+
+  it('infers ordinary mode for a sub-transaction body', () => {
+    const parsed = parseSignSubTransactionRequest({
+      tx: {...baseSubTx, outputs: [deviceOwnedOutput]},
+    })
+
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.ORDINARY_TRANSACTION,
+    )
+    expect(parsed.bodyKind).to.equal(TxBodyKind.SUB_TRANSACTION)
+    expect(parsed.tx.fee).to.equal(null)
+  })
+
+  it('rejects a fee in a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: {...baseSubTx, fee: 42} as SubTransaction,
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+        }),
+      InvalidDataReason.SUB_TRANSACTION_FEE_NOT_ALLOWED,
+    )
+  })
+
+  it('rejects an explicit pool signing mode for a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: baseSubTx,
+          signingMode: TransactionSigningMode.POOL_REGISTRATION_AS_OWNER,
+        }),
+      InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+    )
+  })
+
+  it('needs the Plutus mode for a script data hash in a sub-transaction body', () => {
+    const tx: SubTransaction = {
+      ...baseSubTx,
+      scriptDataHashHex:
+        '0123456789012345678901234567890123456789012345678901234567890123',
+    }
+    for (const signingMode of [
+      TransactionSigningMode.ORDINARY_TRANSACTION,
+      TransactionSigningMode.MULTISIG_TRANSACTION,
+    ]) {
+      expectInvalidData(
+        () => parseSignSubTransactionRequest({tx, signingMode}),
+        InvalidDataReason.SUB_TRANSACTION_SCRIPT_DATA_HASH_NOT_ALLOWED,
+      )
+    }
+    expect(parseSignSubTransactionRequest({tx}).signingMode).to.equal(
+      TransactionSigningMode.PLUTUS_TRANSACTION,
+    )
+  })
+
+  it('rejects an inferred pool signing mode for a sub-transaction body', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          tx: {
+            ...baseSubTx,
+            certificates: [
+              {
+                type: CertificateType.STAKE_POOL_RETIREMENT,
+                params: {
+                  poolKeyHash:
+                    '13381d918ec0283ceeff60f7f4fc21e1540e053ccf8a77307a7a32ad',
+                  retirementEpoch: 42,
+                },
+              },
+            ],
+          },
+        }),
+      InvalidDataReason.SUB_TRANSACTION_POOL_SIGNING_MODE_NOT_ALLOWED,
+    )
+  })
+
+  it('pool modes reject sub-transactions and required top-level guards', () => {
+    const cases: Array<[SignTxTestCase, InvalidDataReason]> = [
+      [
+        poolRegistrationOwnerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationOperatorTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+      [
+        poolRetirementPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      ],
+    ]
+    for (const [{tx, signingMode}, subTransactionsReason] of cases) {
+      // the sub-transaction body has the network of the transaction and inputs
+      // without paths, so that the parsing accepts it
+      const subTransaction = {
+        body: {
+          network: tx.network,
+          inputs: tx.inputs.map((input) => ({...input, path: null})),
+          outputs: tx.outputs,
+        },
+        witnessSetHex: 'a0',
+      }
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {...tx, subTransactions: [subTransaction]},
+            signingMode,
+          }),
+        subTransactionsReason,
+      )
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {
+              ...tx,
+              requiredTopLevelGuards: [requiredTopLevelGuard],
+            } as Transaction,
+            signingMode,
+          }),
+        // a transaction body has no required top-level guards in any mode
+        InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+    }
+  })
+
+  const keyHashWithdrawal = {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: '1d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c',
+    },
+    amount: 10,
+  } as const
+
+  const thirdPartySubTx: SubTransaction = {
+    ...baseSubTx,
+    outputs: [thirdPartyOutput, deviceOwnedOutput],
+    referenceInputs: baseTx.inputs,
+    certificates: [
+      {
+        type: CertificateType.STAKE_REGISTRATION_CONWAY,
+        params: {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_HASH,
+            keyHashHex:
+              '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+          },
+          deposit: 2000000,
+        },
+      },
+      {
+        type: CertificateType.STAKE_POOL_RETIREMENT,
+        params: {
+          poolKeyHash:
+            'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+          retirementEpoch: 10,
+        },
+      },
+    ],
+    withdrawals: [
+      {
+        stakeCredential: {
+          type: CredentialParamsType.SCRIPT_HASH,
+          scriptHashHex:
+            '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+        },
+        amount: 1000,
+      },
+    ],
+    requiredSigners: [
+      {
+        type: TxRequiredSignerType.HASH,
+        hashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+      },
+    ],
+    votingProcedures: [
+      {
+        voter: {
+          type: VoterType.DREP_SCRIPT_HASH,
+          scriptHashHex:
+            '7afd028b504c3668102b129b37a86c09a2872f76741dc7a68e2149c8',
+        },
+        votes: [
+          {
+            govActionId: {
+              txHashHex:
+                '3b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b7',
+              govActionIndex: 4,
+            },
+            votingProcedure: {vote: VoteOption.NO},
+          },
+        ],
+      },
+    ],
+    requiredTopLevelGuards: [requiredTopLevelGuard],
+  }
+
+  it('accepts third-party elements in a sub-transaction body in ordinary mode', () => {
+    const parsed = parseSignTransactionRequest({
+      tx: {
+        ...baseTx,
+        outputs: [deviceOwnedOutput],
+        subTransactions: [{body: thirdPartySubTx, witnessSetHex: 'a0'}],
+      },
+    })
+
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.ORDINARY_TRANSACTION,
+    )
+  })
+
+  it('accepts an own output in a sub-transaction body in multisig mode', () => {
+    const parsed = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.MULTISIG_TRANSACTION,
+      tx: {
+        ...baseTx,
+        subTransactions: [
+          {
+            body: {...baseSubTx, outputs: [deviceOwnedOutput]},
+            witnessSetHex: 'a0',
+          },
+        ],
+      },
+    })
+
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.MULTISIG_TRANSACTION,
+    )
+  })
+
+  it('infers the signing mode only from the transaction body', () => {
+    // Plutus-only fields and script credentials in the sub-transaction body
+    // are not signals
+    const parsed = parseSignTransactionRequest({
+      tx: {
+        ...baseTx,
+        outputs: [deviceOwnedOutput],
+        subTransactions: [
+          {
+            body: {
+              ...thirdPartySubTx,
+              scriptDataHashHex:
+                '0123456789012345678901234567890123456789012345678901234567890123',
+            },
+            witnessSetHex: 'a0',
+          },
+        ],
+      },
+    })
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.ORDINARY_TRANSACTION,
+    )
+
+    // an own output in the sub-transaction body is not a signal
+    expectInvalidData(
+      () =>
+        parseSignTransactionRequest({
+          tx: {
+            ...baseTx,
+            subTransactions: [
+              {
+                body: {...baseSubTx, outputs: [deviceOwnedOutput]},
+                witnessSetHex: 'a0',
+              },
+            ],
+          },
+        }),
+      InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE,
+    )
+  })
+
+  it('does not apply the signing mode rules to a sub-transaction body', () => {
+    const parsed = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...baseTx,
+        subTransactions: [
+          {
+            body: {...baseSubTx, withdrawals: [keyHashWithdrawal]},
+            witnessSetHex: 'a0',
+          },
+        ],
+      },
+    })
+
+    expect(parsed.tx.subTransactions[0].body.withdrawals).to.have.length(1)
+  })
+
+  it('applies the signing mode rules to a sub-transaction body signed alone', () => {
+    expectInvalidData(
+      () =>
+        parseSignSubTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx: {...baseSubTx, withdrawals: [keyHashWithdrawal]},
+        }),
+      InvalidDataReason.SIGN_MODE_ORDINARY__WITHDRAWAL_ONLY_AS_PATH,
+    )
+
+    const parsed = parseSignSubTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...baseSubTx,
+        withdrawals: [
+          {
+            stakeCredential: {
+              type: CredentialParamsType.KEY_PATH,
+              keyPath: [0x8000073c, 0x80000717, 0x80000000, 2, 0],
+            },
+            amount: 10,
+          },
+        ],
+      },
+    })
+    expect(parsed.signingMode).to.equal(
+      TransactionSigningMode.ORDINARY_TRANSACTION,
     )
   })
 })

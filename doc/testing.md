@@ -96,7 +96,7 @@ To run the tests against the v7 app locally, build `LedgerHQ/app-cardano-legacy`
 
 ```bash
 # in the dev-tools image, in a clone of app-cardano-legacy
-BOLOS_SDK=$STAX_SDK DEVEL=1 DEFINES=HEADLESS make
+BOLOS_SDK=$STAX_SDK TARGET=stax DEVEL=1 DEFINES=HEADLESS make
 # in this repo
 APP_ELF=../app-cardano-legacy/build/stax/bin/app.elf yarn test-speculos -n 4 --timeout 120000
 ```

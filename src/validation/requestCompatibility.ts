@@ -11,12 +11,14 @@ import type {
   ValidBIP32Path,
   Version,
 } from '../types/internal'
-import {CredentialType} from '../types/internal'
+import {CredentialType, TxBodyKind} from '../types/internal'
 import {
   AddressType,
   CertificateType,
   CIP36VoteRegistrationFormat,
   HARDENED,
+  NativeScriptType,
+  RequiredSignersFormat,
   TransactionSigningMode,
   TxAuxiliaryDataType,
   TxOutputDestinationType,
@@ -54,14 +56,34 @@ export function ensureAddressDerivationSupported(
   }
 }
 
+function hasGuardNativeScript(script: ParsedNativeScript) {
+  switch (script.type) {
+    case NativeScriptType.GUARD:
+      return true
+    case NativeScriptType.ALL:
+    case NativeScriptType.ANY:
+    case NativeScriptType.N_OF_K:
+      return script.params.scripts.some(hasGuardNativeScript)
+    default:
+      return false
+  }
+}
+
 export function ensureNativeScriptHashDerivationSupported(
   version: Version,
-  _script: ParsedNativeScript,
+  script: ParsedNativeScript,
 ): void {
   ensureLedgerAppVersionCompatible(version)
 
   if (!getCompatibility(version).supportsNativeScriptHashDerivation) {
     unsupported(version, 'Native script hash derivation')
+  }
+
+  if (
+    hasGuardNativeScript(script) &&
+    !getCompatibility(version).supportsGuardNativeScript
+  ) {
+    unsupported(version, 'Guard native script')
   }
 }
 
@@ -431,6 +453,43 @@ export function ensureSignTxRequestSupported(
 
   if (request.tx.donation !== null && !compatibility.supportsConway) {
     unsupported(version, 'Treasury donation')
+  }
+
+  if (
+    request.bodyKind === TxBodyKind.SUB_TRANSACTION &&
+    !compatibility.supportsSubTransactions
+  ) {
+    unsupported(version, 'Sub-transaction signing')
+  }
+
+  if (
+    request.tx.subTransactions.length > 0 &&
+    !compatibility.supportsSubTransactions
+  ) {
+    unsupported(version, 'Sub-transactions')
+  }
+
+  const bodies = [
+    request.tx,
+    ...request.tx.subTransactions.map(({body}) => body),
+  ]
+  if (
+    bodies.some((body) => body.requiredTopLevelGuards.length > 0) &&
+    !compatibility.supportsRequiredTopLevelGuards
+  ) {
+    unsupported(version, 'Required top-level guards')
+  }
+
+  // the credentials encoding (and so the script hash guards) of each body,
+  // also of each sub-transaction body
+  if (
+    bodies.some(
+      (body) =>
+        body.requiredSignersFormat === RequiredSignersFormat.CREDENTIALS,
+    ) &&
+    !compatibility.supportsRequiredSignersFormat
+  ) {
+    unsupported(version, 'Guards in the credentials encoding')
   }
 
   const auxiliaryData = request.tx.auxiliaryData

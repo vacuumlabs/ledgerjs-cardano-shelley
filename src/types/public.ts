@@ -1434,6 +1434,23 @@ export type DeviceCompatibility = {
    * Whether we support the pool retirement payer signing mode (app v8.1+)
    */
   supportsPoolRetirementAsPayer: boolean
+  /**
+   * Whether we support the guard native script type (app v9+)
+   */
+  supportsGuardNativeScript: boolean
+  /**
+   * Whether we support guards in the credentials encoding (app v9+)
+   */
+  supportsRequiredSignersFormat: boolean
+  /**
+   * Whether we support sub-transactions: signing a sub-transaction body and
+   * sub-transactions in a transaction body (app v9+)
+   */
+  supportsSubTransactions: boolean
+  /**
+   * Whether we support required top-level guards in a sub-transaction body (app v9+)
+   */
+  supportsRequiredTopLevelGuards: boolean
 }
 
 /**
@@ -1692,6 +1709,8 @@ export enum TxRequiredSignerType {
   /** Required Signer is supplied as key path or hash value */
   PATH = 'required_signer_path',
   HASH = 'required_signer_hash',
+  /** Script hash guard, only in the credentials encoding (app v9+) */
+  SCRIPT_HASH = 'required_signer_script_hash',
 }
 
 export type RequiredSigner =
@@ -1703,6 +1722,20 @@ export type RequiredSigner =
       type: TxRequiredSignerType.HASH
       hashHex: string
     }
+  | {
+      type: TxRequiredSignerType.SCRIPT_HASH
+      hashHex: string
+    }
+
+/**
+ * Encoding of the guards (required signers) in the transaction body
+ */
+export enum RequiredSignersFormat {
+  /** Bare key hashes */
+  KEY_HASHES = 0,
+  /** Credentials `[0, keyhash]` or `[1, scripthash]` */
+  CREDENTIALS = 1,
+}
 
 export enum VoterType {
   COMMITTEE_KEY_HASH = 0,
@@ -1810,6 +1843,23 @@ export type VoterVotes = {
 }
 
 /**
+ * Required top-level guard: a credential that the top-level transaction must
+ * have as a guard (required signer), with an optional datum.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type RequiredTopLevelGuard = {
+  /**
+   * Guard credential
+   */
+  credential: CredentialParams
+  /**
+   * CBOR of one `plutus_data` item (if any)
+   */
+  datumHex?: string | null
+}
+
+/**
  * Represents transaction to be signed by the device.
  * Note that this represents a *superset* of what Ledger can sign due to certain hardware app/security limitations.
  * @see [[TransactionSigningMode]] for a details on further restrictions
@@ -1880,6 +1930,10 @@ export type Transaction = {
    */
   requiredSigners?: Array<RequiredSigner> | null
   /**
+   * Encoding of the guards (KEY_HASHES if not given)
+   */
+  requiredSignersFormat?: RequiredSignersFormat | null
+  /**
    * True if network id should be included in the transaction body; false or not given otherwise
    */
   includeNetworkId?: boolean | null
@@ -1907,12 +1961,63 @@ export type Transaction = {
    * Treasury donation (in Lovelace).
    */
   donation?: bigint_like | null
+  /**
+   * Sub-transactions.
+   */
+  subTransactions?: Array<NestedSubTransaction> | null
+}
+
+/**
+ * Sub-transaction body: a transaction body without fee, collateral fields and
+ * sub-transactions.
+ * @category Basic types
+ */
+export type SubTransaction = Omit<
+  Transaction,
+  | 'fee'
+  | 'collateralInputs'
+  | 'collateralOutput'
+  | 'totalCollateral'
+  | 'subTransactions'
+> & {
+  /**
+   * Required top-level guards (if any).
+   * The entries' keys (credentials) must be unique and sorted to reflect a canonical CBOR.
+   */
+  requiredTopLevelGuards?: Array<RequiredTopLevelGuard> | null
+}
+
+/**
+ * Sub-transaction in a transaction body.
+ * The device shows it, but it does not sign it.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type NestedSubTransaction = {
+  /**
+   * Sub-transaction body
+   */
+  body: SubTransaction
+  /**
+   * True if the sets in the sub-transaction body use tag 258, false otherwise.
+   * If not given, the value of tagCborSets in the transaction options is used.
+   */
+  tagCborSets?: boolean | null
+  /**
+   * CBOR of the sub-transaction witness set
+   */
+  witnessSetHex: string
+  /**
+   * CBOR of the sub-transaction auxiliary data (if any)
+   */
+  auxiliaryDataHex?: string | null
 }
 
 /**
  * Mode in which we want to sign the transaction.
  * Ledger hardware app has certain limitations and it cannot sign arbitrary combination of all transaction features.
  * The mode specifies which use-case the user wants to use and triggers additional validation on `tx` field.
+ * The mode applies to the transaction body only, not to the sub-transaction bodies in it (see [[NestedSubTransaction]]).
  * @see [[Transaction]]
  * @see [[SigningRequest]]
  * @category Basic types
@@ -2123,6 +2228,34 @@ export type SignTransactionRequest = {
 }
 
 /**
+ * Sub-transaction signing request.
+ * This represents the sub-transaction body user wants to sign.
+ * The pool signing modes are not allowed.
+ * @category Basic types
+ * @see [[SubTransaction]]
+ */
+export type SignSubTransactionRequest = {
+  /**
+   * Sub-transaction body to be signed
+   */
+  tx: SubTransaction
+  /**
+   * Mode in which we want to sign the sub-transaction.
+   * The pool modes are not allowed.
+   * If omitted, the mode is inferred from the sub-transaction contents and witness paths.
+   */
+  signingMode?: TransactionSigningMode
+  /**
+   * Additional witness paths that are not gathered from the sub-transaction body, eg. mint witnesses
+   */
+  additionalWitnessPaths?: BIP32Path[]
+  /**
+   * Additional options used in sub-transaction processing (e.g. details of serialization).
+   */
+  options?: TransactionOptions
+}
+
+/**
  * Native script type (as defined by the Cardano spec)
  * @category Scripts
  * @see [[NativeScript]]
@@ -2167,6 +2300,11 @@ export enum NativeScriptType {
    * @see [[NativeScriptParamsInvalidHereafter]]
    */
   INVALID_HEREAFTER = 'invalid_hereafter',
+  /**
+   * The specified credential must be one of the transaction guards (required signers).
+   * @see [[NativeScriptParamsGuard]]
+   */
+  GUARD = 'guard',
 }
 
 /**
@@ -2203,6 +2341,10 @@ export type NativeScript =
   | {
       type: NativeScriptType.INVALID_HEREAFTER
       params: NativeScriptParamsInvalidHereafter
+    }
+  | {
+      type: NativeScriptType.GUARD
+      params: NativeScriptParamsGuard
     }
 
 /**
@@ -2276,6 +2418,16 @@ export type NativeScriptParamsInvalidBefore = {
  */
 export type NativeScriptParamsInvalidHereafter = {
   slot: bigint_like
+}
+
+/**
+ * Native script of type *guard* parameters.
+ * @category Scripts
+ * @see [[NativeScriptType.GUARD]]
+ * @see [[NativeScript]]
+ */
+export type NativeScriptParamsGuard = {
+  credential: CredentialParams
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   testsConwayVotingProcedures,
   testsConwayWithCertificates,
   testsConwayWithoutCertificates,
+  testsDijkstra,
   testsMary,
   testsMultidelegation,
   testsMultisig,
@@ -63,6 +64,7 @@ describeSignTxPositiveTest(
   testsBabbageTrezorComparison,
 )
 describeSignTxPositiveTest('signTxMultidelegation', testsMultidelegation)
+describeSignTxPositiveTest('signTxDijkstra', testsDijkstra)
 
 describeSignTxRejects('signTxInitPolicyRejects', transactionInitRejectTestCases)
 describeSignTxRejects(
