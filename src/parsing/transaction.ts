@@ -16,10 +16,12 @@ import type {
   ParsedVoterVotes,
   ParsedWithdrawal,
   ParsedDirectDeposit,
+  ParsedAccountBalanceInterval,
   ValidBIP32Path,
 } from '../types/internal'
 import {
   SCRIPT_HASH_LENGTH,
+  AccountBalanceIntervalType,
   CertificateType,
   KEY_HASH_LENGTH,
   RequiredSignerType,
@@ -44,6 +46,8 @@ import type {
   VoterVotes,
   Withdrawal,
   DirectDeposit,
+  AccountBalanceInterval,
+  bigint_like,
 } from '../types/public'
 import {
   HARDENED,
@@ -482,6 +486,75 @@ function parseDirectDeposits(
   return deposits.map((deposit) => parseDirectDeposit(deposit))
 }
 
+function parseAccountBalanceInterval(
+  interval: AccountBalanceInterval,
+): ParsedAccountBalanceInterval {
+  validate(
+    isObject(interval),
+    InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID,
+  )
+  const {stakeCredential: intervalStakeCredential, ...typeAndBalances} =
+    interval
+  // Reject an unknown field with a value (e.g. a bound that the type does not
+  // have), so that the device does not sign an interval without it.
+  const validateNoUnknownFields = (unknownFields: Record<string, never>) =>
+    validate(
+      Object.values(unknownFields).every((value) => value == null),
+      InvalidDataReason.TX_UNKNOWN_FIELD,
+    )
+  const parseBalance = (balance: bigint_like) =>
+    parseCoin(
+      balance,
+      InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_BALANCE,
+    )
+  const stakeCredential = parseCredential(
+    intervalStakeCredential,
+    InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_STAKE_CREDENTIAL,
+  )
+
+  switch (typeAndBalances.type) {
+    case AccountBalanceIntervalType.EXACT: {
+      const {type, balance, ...rest} = typeAndBalances
+      validateNoUnknownFields(rest)
+      return {stakeCredential, type, balance: parseBalance(balance)}
+    }
+    case AccountBalanceIntervalType.LOWER_BOUND: {
+      const {type, lowerBound, ...rest} = typeAndBalances
+      validateNoUnknownFields(rest)
+      return {stakeCredential, type, lowerBound: parseBalance(lowerBound)}
+    }
+    case AccountBalanceIntervalType.UPPER_BOUND: {
+      const {type, upperBound, ...rest} = typeAndBalances
+      validateNoUnknownFields(rest)
+      return {stakeCredential, type, upperBound: parseBalance(upperBound)}
+    }
+    case AccountBalanceIntervalType.BOTH_BOUNDS: {
+      const {type, lowerBound, upperBound, ...rest} = typeAndBalances
+      validateNoUnknownFields(rest)
+      return {
+        stakeCredential,
+        type,
+        lowerBound: parseBalance(lowerBound),
+        upperBound: parseBalance(upperBound),
+      }
+    }
+    default:
+      throw new InvalidData(
+        InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_TYPE,
+      )
+  }
+}
+
+function parseAccountBalanceIntervals(
+  intervals: Array<AccountBalanceInterval>,
+): ParsedAccountBalanceInterval[] {
+  validate(
+    isArray(intervals),
+    InvalidDataReason.ACCOUNT_BALANCE_INTERVALS_NOT_ARRAY,
+  )
+  return intervals.map((interval) => parseAccountBalanceInterval(interval))
+}
+
 function parseAdditionalWitnessPaths(
   additionalWitnessPaths: Array<number[]>,
 ): Array<ValidBIP32Path> {
@@ -744,11 +817,12 @@ function inferOrdinaryOrMultisigFromTx(
     }
   }
 
-  // Direct deposits given by path are not allowed in multisig mode. Hashes are
-  // no signal, because any mode can deposit to a third-party account.
+  // Direct deposits and account balance intervals given by path are not allowed
+  // in multisig mode. Hashes are no signal, because any mode can use a
+  // third-party account there.
   if (
-    tx.directDeposits.some(
-      (deposit) => deposit.stakeCredential.type === CredentialType.KEY_PATH,
+    [...tx.directDeposits, ...tx.accountBalanceIntervals].some(
+      ({stakeCredential}) => stakeCredential.type === CredentialType.KEY_PATH,
     )
   ) {
     commitMode(TransactionSigningMode.ORDINARY_TRANSACTION)
@@ -887,6 +961,7 @@ function parseTransactionBody(
     subTransactions: txSubTransactions,
     requiredTopLevelGuards: txRequiredTopLevelGuards,
     directDeposits: txDirectDeposits,
+    accountBalanceIntervals: txAccountBalanceIntervals,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -1093,6 +1168,12 @@ function parseTransactionBody(
   // we can't check here, but direct deposit map keys (derived from stake credentials) should be in CBOR canonical ordering
   const directDeposits = parseDirectDeposits(txDirectDeposits ?? [])
 
+  // account balance intervals
+  // we can't check here, but interval map keys (derived from stake credentials) should be in CBOR canonical ordering
+  const accountBalanceIntervals = parseAccountBalanceIntervals(
+    txAccountBalanceIntervals ?? [],
+  )
+
   return {
     network,
     inputs,
@@ -1118,6 +1199,7 @@ function parseTransactionBody(
     subTransactions,
     requiredTopLevelGuards,
     directDeposits,
+    accountBalanceIntervals,
   }
 }
 
@@ -1381,6 +1463,14 @@ function validateTxForSigningMode(
         ),
         InvalidDataReason.SIGN_MODE_MULTISIG__DIRECT_DEPOSIT_AS_PATH_NOT_ALLOWED,
       )
+      // account balance intervals not as paths
+      validate(
+        tx.accountBalanceIntervals.every(
+          (interval) =>
+            interval.stakeCredential.type !== CredentialType.KEY_PATH,
+        ),
+        InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
+      )
 
       break
     }
@@ -1515,6 +1605,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__DIRECT_DEPOSITS_NOT_ALLOWED,
       )
 
+      // cannot have account balance intervals in the tx
+      validate(
+        tx.accountBalanceIntervals.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1632,6 +1728,12 @@ function validateTxForSigningMode(
       validate(
         tx.directDeposits.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DIRECT_DEPOSITS_NOT_ALLOWED,
+      )
+
+      // cannot have account balance intervals in the tx
+      validate(
+        tx.accountBalanceIntervals.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 
       break
@@ -1755,6 +1857,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
       )
 
+      // cannot have account balance intervals in the tx
+      validate(
+        tx.accountBalanceIntervals.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1874,6 +1982,12 @@ function validateTxForSigningMode(
       validate(
         tx.directDeposits.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+      )
+
+      // cannot have account balance intervals in the tx
+      validate(
+        tx.accountBalanceIntervals.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 
       // a CIP-36 registration is signed with a staking key,

@@ -24,7 +24,10 @@ import {
   VoterType,
 } from '../../src/types/public'
 import {str_to_path} from '../../src/utils/address'
-import {directDepositsAllCredentials} from '../integration/__fixtures__/txElements'
+import {
+  accountBalanceIntervalsAllTypes,
+  directDepositsAllCredentials,
+} from '../integration/__fixtures__/txElements'
 import type {SignTxTestCase} from '../integration/__fixtures__/signTx'
 import {
   poolRegistrationOperatorTestCases,
@@ -734,8 +737,10 @@ describe('sign tx signing mode inference', () => {
     )
   })
 
-  it('uses only direct deposits given by path as a signing mode signal', () => {
+  it('uses only accounts given by path in direct deposits and account balance intervals as a signing mode signal', () => {
     const [pathDeposit, ...hashDeposits] = directDepositsAllCredentials
+    const [keyHashInterval, pathInterval, ...hashIntervals] =
+      accountBalanceIntervalsAllTypes
     const parse = (
       fields: Partial<Transaction>,
       signingMode?: TransactionSigningMode,
@@ -756,6 +761,10 @@ describe('sign tx signing mode inference', () => {
         {directDeposits: [pathDeposit]},
         InvalidDataReason.SIGN_MODE_MULTISIG__DIRECT_DEPOSIT_AS_PATH_NOT_ALLOWED,
       ],
+      [
+        {accountBalanceIntervals: [pathInterval]},
+        InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
+      ],
     ]
     for (const [fields, multisigReason] of pathCases) {
       expect(parse(fields)).to.equal(
@@ -769,6 +778,7 @@ describe('sign tx signing mode inference', () => {
 
     const hashFields: Partial<Transaction> = {
       directDeposits: hashDeposits,
+      accountBalanceIntervals: [keyHashInterval, ...hashIntervals],
     }
     expect(
       parse(hashFields, undefined, [str_to_path("1854'/1815'/0'/0/0")]),
@@ -779,34 +789,40 @@ describe('sign tx signing mode inference', () => {
     )
   })
 
-  it('pool modes reject sub-transactions, required top-level guards and direct deposits', () => {
-    const cases: Array<[SignTxTestCase, InvalidDataReason, InvalidDataReason]> =
+  it('pool modes reject sub-transactions, required top-level guards, direct deposits and account balance intervals', () => {
+    const cases: Array<
+      [SignTxTestCase, InvalidDataReason, InvalidDataReason, InvalidDataReason]
+    > = [
       [
-        [
-          poolRegistrationOwnerTestCases[0],
-          InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
-          InvalidDataReason.SIGN_MODE_POOL_OWNER__DIRECT_DEPOSITS_NOT_ALLOWED,
-        ],
-        [
-          poolRegistrationOperatorTestCases[0],
-          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
-          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DIRECT_DEPOSITS_NOT_ALLOWED,
-        ],
-        [
-          poolRegistrationPayerTestCases[0],
-          InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
-          InvalidDataReason.SIGN_MODE_POOL_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
-        ],
-        [
-          poolRetirementPayerTestCases[0],
-          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
-          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
-        ],
-      ]
+        poolRegistrationOwnerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationOperatorTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DIRECT_DEPOSITS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
+      [
+        poolRegistrationPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
+      [
+        poolRetirementPayerTestCases[0],
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
+    ]
     for (const [
       {tx, signingMode},
       subTransactionsReason,
       directDepositsReason,
+      accountBalanceIntervalsReason,
     ] of cases) {
       // the sub-transaction body has the network of the transaction and inputs
       // without paths, so that the parsing accepts it
@@ -845,6 +861,17 @@ describe('sign tx signing mode inference', () => {
             signingMode,
           }),
         directDepositsReason,
+      )
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {
+              ...tx,
+              accountBalanceIntervals: accountBalanceIntervalsAllTypes,
+            },
+            signingMode,
+          }),
+        accountBalanceIntervalsReason,
       )
     }
   })

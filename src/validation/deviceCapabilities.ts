@@ -63,6 +63,7 @@ export function getCompatibility(version: Version): DeviceCompatibility {
       supportsSubTransactions: isLedgerAppVersionAtLeast(version, 9, 0),
       supportsRequiredTopLevelGuards: isLedgerAppVersionAtLeast(version, 9, 0),
       supportsDirectDeposits: isLedgerAppVersionAtLeast(version, 9, 0),
+      supportsAccountBalanceIntervals: isLedgerAppVersionAtLeast(version, 9, 0),
     }
   }
 
@@ -129,6 +130,7 @@ export function getCompatibility(version: Version): DeviceCompatibility {
       supportsSubTransactions: false,
       supportsRequiredTopLevelGuards: false,
       supportsDirectDeposits: false,
+      supportsAccountBalanceIntervals: false,
     },
     version.flags.isAppXS,
   )

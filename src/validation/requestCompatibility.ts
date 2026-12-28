@@ -487,6 +487,13 @@ export function ensureSignTxRequestSupported(
     unsupported(version, 'Direct deposits')
   }
 
+  if (
+    bodies.some((body) => body.accountBalanceIntervals.length > 0) &&
+    !compatibility.supportsAccountBalanceIntervals
+  ) {
+    unsupported(version, 'Account balance intervals')
+  }
+
   // the credentials encoding (and so the script hash guards) of each body,
   // also of each sub-transaction body
   if (

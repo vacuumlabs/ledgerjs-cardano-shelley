@@ -17,6 +17,7 @@ import {
 import {
   AddressType,
   CertificateType,
+  AccountBalanceIntervalType,
   CredentialParamsType,
   NativeScriptHashDisplayFormat,
   NativeScriptType,
@@ -29,6 +30,7 @@ import {
 } from '../../src/types/public'
 import type {
   Certificate,
+  AccountBalanceInterval,
   DirectDeposit,
   RequiredTopLevelGuard,
   TxInput,
@@ -458,7 +460,7 @@ describe('request compatibility gating', () => {
     expect(first.done).to.equal(false)
   })
 
-  it('checks sub-transaction, required top-level guard and direct deposit support before dispatch', () => {
+  it('checks sub-transaction, required top-level guard, direct deposit and account balance interval support before dispatch', () => {
     const subTransactionBody = {
       network: baseTx.network,
       inputs: baseTx.inputs,
@@ -480,6 +482,13 @@ describe('request compatibility gating', () => {
     ]
     const directDeposits: DirectDeposit[] = [
       {stakeCredential: requiredTopLevelGuards[0].credential, amount: 1},
+    ]
+    const accountBalanceIntervals: AccountBalanceInterval[] = [
+      {
+        stakeCredential: requiredTopLevelGuards[0].credential,
+        type: AccountBalanceIntervalType.EXACT,
+        balance: 1,
+      },
     ]
     const requests = [
       parseSignSubTransactionRequest({tx: subTransactionBody}),
@@ -513,6 +522,18 @@ describe('request compatibility gating', () => {
           subTransactions: [
             {
               body: {...nestedSubTransactionBody, directDeposits},
+              witnessSetHex: 'a0',
+            },
+          ],
+        },
+      }),
+      parseSignTransactionRequest({tx: {...baseTx, accountBalanceIntervals}}),
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [
+            {
+              body: {...nestedSubTransactionBody, accountBalanceIntervals},
               witnessSetHex: 'a0',
             },
           ],

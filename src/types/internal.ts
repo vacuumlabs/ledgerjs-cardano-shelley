@@ -1,5 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import {
+  AccountBalanceIntervalType,
   AddressType,
   CertificateType,
   CIP36VoteDelegationType,
@@ -38,6 +39,7 @@ export type ValidBIP32Path = Array<Uint32_t> & {__type: 'bip32_path'}
 
 // Reexport blockchain spec
 export {
+  AccountBalanceIntervalType,
   AddressType,
   CertificateType,
   DatumType,
@@ -250,6 +252,19 @@ export type ParsedDirectDeposit = {
   stakeCredential: ParsedCredential
 }
 
+export type ParsedAccountBalanceInterval = {
+  stakeCredential: ParsedCredential
+} & (
+  | {type: AccountBalanceIntervalType.EXACT; balance: Uint64_str}
+  | {type: AccountBalanceIntervalType.LOWER_BOUND; lowerBound: Uint64_str}
+  | {type: AccountBalanceIntervalType.UPPER_BOUND; upperBound: Uint64_str}
+  | {
+      type: AccountBalanceIntervalType.BOTH_BOUNDS
+      lowerBound: Uint64_str
+      upperBound: Uint64_str
+    }
+)
+
 export const enum RequiredSignerType {
   PATH = 0,
   HASH = 1,
@@ -391,6 +406,7 @@ export type ParsedTransaction = {
   subTransactions: ParsedNestedSubTransaction[]
   requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
   directDeposits: ParsedDirectDeposit[]
+  accountBalanceIntervals: ParsedAccountBalanceInterval[]
 }
 
 export type ParsedNestedSubTransaction = {

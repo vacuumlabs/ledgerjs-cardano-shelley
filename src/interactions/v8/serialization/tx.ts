@@ -16,6 +16,7 @@ import type {
   ParsedPoolOwner,
   ParsedPoolRelay,
   ParsedPoolRewardAccount,
+  ParsedAccountBalanceInterval,
   ParsedDirectDeposit,
   ParsedNestedSubTransaction,
   ParsedRequiredSigner,
@@ -29,6 +30,7 @@ import type {
   ValidBIP32Path,
 } from '../../../types/internal'
 import {
+  AccountBalanceIntervalType,
   CertificateType,
   CIP36VoteDelegationType,
   CredentialType,
@@ -714,6 +716,9 @@ function serializeTxBodyParams(
     compatibility.supportsDirectDeposits
       ? serializeCount16(tx.directDeposits.length)
       : Buffer.alloc(0),
+    compatibility.supportsAccountBalanceIntervals
+      ? serializeCount16(tx.accountBalanceIntervals.length)
+      : Buffer.alloc(0),
   ])
 }
 
@@ -742,12 +747,43 @@ function serializeDirectDeposit(deposit: ParsedDirectDeposit): Buffer {
   ])
 }
 
+function serializeAccountBalances(
+  interval: ParsedAccountBalanceInterval,
+): Buffer {
+  switch (interval.type) {
+    case AccountBalanceIntervalType.EXACT:
+      return uint64_to_buf(interval.balance)
+    case AccountBalanceIntervalType.LOWER_BOUND:
+      return uint64_to_buf(interval.lowerBound)
+    case AccountBalanceIntervalType.UPPER_BOUND:
+      return uint64_to_buf(interval.upperBound)
+    case AccountBalanceIntervalType.BOTH_BOUNDS:
+      return Buffer.concat([
+        uint64_to_buf(interval.lowerBound),
+        uint64_to_buf(interval.upperBound),
+      ])
+    default:
+      unreachable(interval)
+  }
+}
+
+function serializeAccountBalanceInterval(
+  interval: ParsedAccountBalanceInterval,
+): Buffer {
+  return Buffer.concat([
+    u8(interval.type),
+    serializeAccountBalances(interval),
+    serializeCredential(interval.stakeCredential),
+  ])
+}
+
 // app tx_process_sub_transaction_body: no sub-transactions
 function serializeSubTransactionBodyRaw(body: ParsedTransaction): Buffer {
   return Buffer.concat([
     ...serializeTxBodyRaw(body),
     ...body.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
     ...body.directDeposits.map(serializeDirectDeposit),
+    ...body.accountBalanceIntervals.map(serializeAccountBalanceInterval),
   ])
 }
 
@@ -791,6 +827,7 @@ export function serializeTransactionRaw(
     ),
     ...tx.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
     ...tx.directDeposits.map(serializeDirectDeposit),
+    ...tx.accountBalanceIntervals.map(serializeAccountBalanceInterval),
   ])
 }
 
