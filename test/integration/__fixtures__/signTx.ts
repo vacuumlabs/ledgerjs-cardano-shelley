@@ -6,6 +6,7 @@ import type {
   TransactionOptions,
 } from '../../../src/types/public'
 import {
+  AccountBalanceIntervalType,
   AddressType,
   TxOutputDestinationType,
   RequiredSignersFormat,
@@ -19,6 +20,8 @@ import {
 import {str_to_path} from '../../../src/utils/address'
 import {APP_V8_0, APP_V9_0, type AppVersionOverride} from '../../test_utils'
 import {
+  accountBalanceIntervalsAllTypes,
+  directDepositsAllCredentials,
   inputs,
   mainnetFeeTtl,
   mints,
@@ -2763,6 +2766,210 @@ export const testsDijkstra: SignTxTestCase[] = [
           path: str_to_path("1852'/1815'/0'/0/0"),
           witnessSignatureHex:
             'c2799d60af1e4f2594d7e20b35ce6bf19ec23b2a289e68dda91869b374a0710b5bf9eede4489d2693b0f33874b547346511b9023184b0a5005690d542b1f930b',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_tx_with_direct_deposits',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelleyTestnet],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      ttl: 10,
+      directDeposits: directDepositsAllCredentials,
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    options: {tagCborSets: true},
+    txBody:
+      'a500d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a030a1819a3581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497300581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1b000000012a05f200',
+    expectedResult: {
+      txHashHex:
+        'c45b23d708787ac644d78555ba9775a959a846e633796a5b5282e59450ba65a5',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            'cbf73a65cb58a7548ce8c241f084dec553db94ed216ed87022f8f8801e8fd00989178a84a169d6e57845a6b2c342f61ffc8b4a8c37eb1b805cc419029c668a02',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_sub_tx_with_direct_deposits',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelleyTestnet],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      directDeposits: directDepositsAllCredentials,
+    } as SignTxTestCase['tx'],
+    signSubTransaction: true,
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    options: {tagCborSets: true},
+    txBody:
+      'a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e1001819a3581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497300581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1b000000012a05f200',
+    expectedResult: {
+      txHashHex:
+        '08baa7f1dec40c72b5be7df3277719db8b9b4d8a6933f827a9d8810a7cd3a125',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '25c437962aeecad8f7a28d6247011aa586f906839668eb1a075dc0714345e73cbf60d94fb5bf971c99ec9a8fe3f917f6fbaf6da5e5030962c53530845155ed07',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_tx_with_sub_transaction_with_direct_deposits',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelley],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      subTransactions: [
+        {
+          body: {
+            network: {networkId: 0, protocolMagic: 1},
+            inputs: [inputs.utxoShelleyTestnetNoPath],
+            outputs: [outputs.externalShelleyEnterpriseTestnet],
+            directDeposits: directDepositsAllCredentials,
+          },
+          tagCborSets: true,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    options: {tagCborSets: true},
+    txBody:
+      'a400d90102818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e1001819a3581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497300581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1b000000012a05f200a0f6',
+    expectedResult: {
+      txHashHex:
+        'b74a5748d3b30a3f39fe661875a31bc5d8057c869a779bea12d245625ac8541d',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '376fcb986fb7dee1e521955b802ae1e82939dc9d84311fb636a5aa87f433f33cfd63e2d813c4ae6f01b5d69fdb8e4dee7dd7f7ceac4264014389e28456dfb60f',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_tx_with_account_balance_intervals',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelleyTestnet],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      ttl: 10,
+      directDeposits: directDepositsAllCredentials.slice(0, 1),
+      accountBalanceIntervals: accountBalanceIntervalsAllTypes,
+      startingAccountBalanceIntervals: [
+        {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/2/0"),
+          },
+          type: AccountBalanceIntervalType.EXACT,
+          balance: 7000000,
+        },
+        {
+          stakeCredential: {
+            type: CredentialParamsType.SCRIPT_HASH,
+            scriptHashHex:
+              '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+          },
+          type: AccountBalanceIntervalType.BOTH_BOUNDS,
+          lowerBound: 1,
+          upperBound: 5000000000,
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    options: {tagCborSets: true},
+    txBody:
+      'a700d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a030a1819a1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8181aa4581de014c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f112400581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c821a004c4b40f6581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497382f61a00989680581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c821a004c4b401a00989680181ba2581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a006acfc0581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c82011b000000012a05f200',
+    expectedResult: {
+      txHashHex:
+        'def6957625bc37de0e03c8c70f20249bc2523d44a2852679463d8247da95b074',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '31e2d351c7934ca1641f4b79547cc50ec12f1c886e71dc67c6b68ba12cb963a27ada7a38048d71ab97ca58325a4c401352ae09010462e18e19b8bd2555ceef00',
+        },
+      ],
+      auxiliaryDataSupplement: null,
+    },
+    appVersion: {supportedSince: APP_V9_0},
+  },
+  {
+    testName: 'Sign_tx_with_sub_transaction_with_account_balance_intervals',
+    tx: {
+      network: {networkId: 0, protocolMagic: 1},
+      inputs: [inputs.utxoShelley],
+      outputs: [outputs.externalShelleyEnterpriseTestnet],
+      fee: 42,
+      subTransactions: [
+        {
+          body: {
+            network: {networkId: 0, protocolMagic: 1},
+            inputs: [inputs.utxoShelleyTestnetNoPath],
+            outputs: [outputs.externalShelleyEnterpriseTestnet],
+            accountBalanceIntervals: accountBalanceIntervalsAllTypes,
+          },
+          tagCborSets: true,
+          witnessSetHex: 'a0',
+        },
+      ],
+      accountBalanceIntervals: [
+        {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/2/0"),
+          },
+          type: AccountBalanceIntervalType.LOWER_BOUND,
+          lowerBound: 1,
+        },
+      ],
+      startingAccountBalanceIntervals: [
+        {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/2/0"),
+          },
+          type: AccountBalanceIntervalType.EXACT,
+          balance: 7000000,
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    additionalWitnessPaths: [],
+    options: {tagCborSets: true},
+    txBody:
+      'a600d90102818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e100181aa4581de014c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f112400581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c821a004c4b40f6581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497382f61a00989680581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c821a004c4b401a00989680a0f6181aa1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c8201f6181ba1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a006acfc0',
+    expectedResult: {
+      txHashHex:
+        'c64efa6021f5477035144eec83b7b5a04ea0469ac231185dc546fd7eac92aa82',
+      witnesses: [
+        {
+          path: str_to_path("1852'/1815'/0'/0/0"),
+          witnessSignatureHex:
+            '12d7d4865abf8de7e949a987420d6f4a4eaf0a8a6fc1f368a8653cdd4458976404a1dfe4ec65fdf265f8b4b1e735d02e0ab35ce1126812044f85227331884d09',
         },
       ],
       auxiliaryDataSupplement: null,
