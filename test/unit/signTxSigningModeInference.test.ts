@@ -765,6 +765,10 @@ describe('sign tx signing mode inference', () => {
         {accountBalanceIntervals: [pathInterval]},
         InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
       ],
+      [
+        {startingAccountBalanceIntervals: [pathInterval]},
+        InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
+      ],
     ]
     for (const [fields, multisigReason] of pathCases) {
       expect(parse(fields)).to.equal(
@@ -779,6 +783,7 @@ describe('sign tx signing mode inference', () => {
     const hashFields: Partial<Transaction> = {
       directDeposits: hashDeposits,
       accountBalanceIntervals: [keyHashInterval, ...hashIntervals],
+      startingAccountBalanceIntervals: hashIntervals,
     }
     expect(
       parse(hashFields, undefined, [str_to_path("1854'/1815'/0'/0/0")]),
@@ -862,17 +867,19 @@ describe('sign tx signing mode inference', () => {
           }),
         directDepositsReason,
       )
-      expectInvalidData(
-        () =>
-          parseSignTransactionRequest({
-            tx: {
-              ...tx,
-              accountBalanceIntervals: accountBalanceIntervalsAllTypes,
-            },
-            signingMode,
-          }),
-        accountBalanceIntervalsReason,
-      )
+      for (const field of [
+        'accountBalanceIntervals',
+        'startingAccountBalanceIntervals',
+      ]) {
+        expectInvalidData(
+          () =>
+            parseSignTransactionRequest({
+              tx: {...tx, [field]: accountBalanceIntervalsAllTypes},
+              signingMode,
+            }),
+          accountBalanceIntervalsReason,
+        )
+      }
     }
   })
 

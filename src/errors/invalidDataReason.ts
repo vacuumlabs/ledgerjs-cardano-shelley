@@ -177,6 +177,7 @@ export enum InvalidDataReason {
   SUB_TRANSACTION_NETWORK_MISMATCH = 'sub-transaction network differs from the transaction network',
   SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED = 'CIP-36 registration not allowed in a sub-transaction in a transaction body',
   SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED = 'sub-transactions not allowed in a sub-transaction body',
+  SUB_TRANSACTION_STARTING_ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED = 'starting account balance intervals not allowed in a sub-transaction body',
   SUB_TRANSACTION_FEE_NOT_ALLOWED = 'fee not allowed in a sub-transaction body',
   SUB_TRANSACTION_COLLATERAL_INPUTS_NOT_ALLOWED = 'collateral inputs not allowed in a sub-transaction body',
   SUB_TRANSACTION_COLLATERAL_OUTPUT_NOT_ALLOWED = 'collateral output not allowed in a sub-transaction body',

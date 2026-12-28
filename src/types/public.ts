@@ -1455,7 +1455,7 @@ export type DeviceCompatibility = {
    */
   supportsDirectDeposits: boolean
   /**
-   * Whether we support account balance intervals (app v9+)
+   * Whether we support account balance intervals, also the starting ones (app v9+)
    */
   supportsAccountBalanceIntervals: boolean
 }
@@ -2030,11 +2030,15 @@ export type Transaction = {
    * Account balance intervals, in canonical order of the rewards accounts.
    */
   accountBalanceIntervals?: Array<AccountBalanceInterval> | null
+  /**
+   * Account balance intervals before any sub-transaction, in canonical order of the rewards accounts.
+   */
+  startingAccountBalanceIntervals?: Array<AccountBalanceInterval> | null
 }
 
 /**
- * Sub-transaction body: a transaction body without fee, collateral fields and
- * sub-transactions.
+ * Sub-transaction body: a transaction body without fee, collateral fields,
+ * sub-transactions and starting account balance intervals.
  * @category Basic types
  */
 export type SubTransaction = Omit<
@@ -2044,6 +2048,7 @@ export type SubTransaction = Omit<
   | 'collateralOutput'
   | 'totalCollateral'
   | 'subTransactions'
+  | 'startingAccountBalanceIntervals'
 > & {
   /**
    * Required top-level guards (if any).

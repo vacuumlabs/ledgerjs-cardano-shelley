@@ -579,6 +579,10 @@ describe('advancedParseTest', () => {
         {subTransactions: [subTransaction]},
         InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
       ],
+      [
+        {startingAccountBalanceIntervals: []},
+        InvalidDataReason.SUB_TRANSACTION_STARTING_ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
     ]
     for (const [fields, reason] of cases) {
       expect(() =>
@@ -950,6 +954,7 @@ describe('advancedParseTest', () => {
       tx: {
         ...shelleyBase,
         accountBalanceIntervals: intervals,
+        startingAccountBalanceIntervals: intervals,
         subTransactions: [
           {
             ...subTransaction,
@@ -958,9 +963,13 @@ describe('advancedParseTest', () => {
         ],
       },
     })
-    for (const body of [tx, tx.subTransactions[0].body]) {
+    for (const parsedIntervals of [
+      tx.accountBalanceIntervals,
+      tx.startingAccountBalanceIntervals,
+      tx.subTransactions[0].body.accountBalanceIntervals,
+    ]) {
       expect(
-        body.accountBalanceIntervals.map(
+        parsedIntervals.map(
           ({stakeCredential: _, ...typeAndBalances}) => typeAndBalances,
         ),
       ).to.deep.equal([

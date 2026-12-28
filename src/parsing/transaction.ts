@@ -821,7 +821,11 @@ function inferOrdinaryOrMultisigFromTx(
   // in multisig mode. Hashes are no signal, because any mode can use a
   // third-party account there.
   if (
-    [...tx.directDeposits, ...tx.accountBalanceIntervals].some(
+    [
+      ...tx.directDeposits,
+      ...tx.accountBalanceIntervals,
+      ...tx.startingAccountBalanceIntervals,
+    ].some(
       ({stakeCredential}) => stakeCredential.type === CredentialType.KEY_PATH,
     )
   ) {
@@ -928,6 +932,7 @@ type TransactionBody = SubTransaction &
       | 'collateralOutput'
       | 'totalCollateral'
       | 'subTransactions'
+      | 'startingAccountBalanceIntervals'
     >
   >
 
@@ -962,6 +967,7 @@ function parseTransactionBody(
     requiredTopLevelGuards: txRequiredTopLevelGuards,
     directDeposits: txDirectDeposits,
     accountBalanceIntervals: txAccountBalanceIntervals,
+    startingAccountBalanceIntervals: txStartingAccountBalanceIntervals,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -1174,6 +1180,17 @@ function parseTransactionBody(
     txAccountBalanceIntervals ?? [],
   )
 
+  // starting account balance intervals
+  if (isSubTransaction) {
+    validate(
+      txStartingAccountBalanceIntervals == null,
+      InvalidDataReason.SUB_TRANSACTION_STARTING_ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+    )
+  }
+  const startingAccountBalanceIntervals = parseAccountBalanceIntervals(
+    txStartingAccountBalanceIntervals ?? [],
+  )
+
   return {
     network,
     inputs,
@@ -1200,6 +1217,7 @@ function parseTransactionBody(
     requiredTopLevelGuards,
     directDeposits,
     accountBalanceIntervals,
+    startingAccountBalanceIntervals,
   }
 }
 
@@ -1465,7 +1483,10 @@ function validateTxForSigningMode(
       )
       // account balance intervals not as paths
       validate(
-        tx.accountBalanceIntervals.every(
+        [
+          ...tx.accountBalanceIntervals,
+          ...tx.startingAccountBalanceIntervals,
+        ].every(
           (interval) =>
             interval.stakeCredential.type !== CredentialType.KEY_PATH,
         ),
@@ -1607,7 +1628,8 @@ function validateTxForSigningMode(
 
       // cannot have account balance intervals in the tx
       validate(
-        tx.accountBalanceIntervals.length === 0,
+        tx.accountBalanceIntervals.length === 0 &&
+          tx.startingAccountBalanceIntervals.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_OWNER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 
@@ -1732,7 +1754,8 @@ function validateTxForSigningMode(
 
       // cannot have account balance intervals in the tx
       validate(
-        tx.accountBalanceIntervals.length === 0,
+        tx.accountBalanceIntervals.length === 0 &&
+          tx.startingAccountBalanceIntervals.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 
@@ -1859,7 +1882,8 @@ function validateTxForSigningMode(
 
       // cannot have account balance intervals in the tx
       validate(
-        tx.accountBalanceIntervals.length === 0,
+        tx.accountBalanceIntervals.length === 0 &&
+          tx.startingAccountBalanceIntervals.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 
@@ -1986,7 +2010,8 @@ function validateTxForSigningMode(
 
       // cannot have account balance intervals in the tx
       validate(
-        tx.accountBalanceIntervals.length === 0,
+        tx.accountBalanceIntervals.length === 0 &&
+          tx.startingAccountBalanceIntervals.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
       )
 

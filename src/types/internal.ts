@@ -407,6 +407,7 @@ export type ParsedTransaction = {
   requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
   directDeposits: ParsedDirectDeposit[]
   accountBalanceIntervals: ParsedAccountBalanceInterval[]
+  startingAccountBalanceIntervals: ParsedAccountBalanceInterval[]
 }
 
 export type ParsedNestedSubTransaction = {

@@ -488,7 +488,8 @@ export function ensureSignTxRequestSupported(
   }
 
   if (
-    bodies.some((body) => body.accountBalanceIntervals.length > 0) &&
+    (request.tx.startingAccountBalanceIntervals.length > 0 ||
+      bodies.some((body) => body.accountBalanceIntervals.length > 0)) &&
     !compatibility.supportsAccountBalanceIntervals
   ) {
     unsupported(version, 'Account balance intervals')

@@ -97,6 +97,7 @@ const StatusWordV8 = {
   SWO_TX_PARSING_FAIL_REQUIRED_TOP_LEVEL_GUARDS: 0x6b3f as const, // key 24
   SWO_TX_PARSING_FAIL_DIRECT_DEPOSITS: 0x6b49 as const, // key 25
   SWO_TX_PARSING_FAIL_ACCOUNT_BALANCE_INTERVALS: 0x6b4a as const, // key 26
+  SWO_TX_PARSING_FAIL_STARTING_ACCOUNT_BALANCE_INTERVALS: 0x6b4b as const, // key 27
 
   // Network/protocol validation
   SWO_INVALID_NETWORK_ID: 0x6b37 as const,
@@ -235,6 +236,8 @@ const StatusWordMsgV8: Record<number, string> = {
     'Transaction parsing failed: invalid direct deposits.',
   [StatusWordV8.SWO_TX_PARSING_FAIL_ACCOUNT_BALANCE_INTERVALS]:
     'Transaction parsing failed: invalid account balance intervals.',
+  [StatusWordV8.SWO_TX_PARSING_FAIL_STARTING_ACCOUNT_BALANCE_INTERVALS]:
+    'Transaction parsing failed: invalid starting account balance intervals.',
 
   // Network/protocol validation
   [StatusWordV8.SWO_INVALID_NETWORK_ID]: 'Invalid network id.',

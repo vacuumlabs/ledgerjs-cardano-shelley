@@ -531,6 +531,12 @@ describe('request compatibility gating', () => {
       parseSignTransactionRequest({
         tx: {
           ...baseTx,
+          startingAccountBalanceIntervals: accountBalanceIntervals,
+        },
+      }),
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
           subTransactions: [
             {
               body: {...nestedSubTransactionBody, accountBalanceIntervals},

@@ -719,6 +719,9 @@ function serializeTxBodyParams(
     compatibility.supportsAccountBalanceIntervals
       ? serializeCount16(tx.accountBalanceIntervals.length)
       : Buffer.alloc(0),
+    compatibility.supportsAccountBalanceIntervals
+      ? serializeCount16(tx.startingAccountBalanceIntervals.length)
+      : Buffer.alloc(0),
   ])
 }
 
@@ -777,7 +780,8 @@ function serializeAccountBalanceInterval(
   ])
 }
 
-// app tx_process_sub_transaction_body: no sub-transactions
+// app tx_process_sub_transaction_body: no sub-transactions and no starting
+// account balance intervals
 function serializeSubTransactionBodyRaw(body: ParsedTransaction): Buffer {
   return Buffer.concat([
     ...serializeTxBodyRaw(body),
@@ -828,6 +832,7 @@ export function serializeTransactionRaw(
     ...tx.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
     ...tx.directDeposits.map(serializeDirectDeposit),
     ...tx.accountBalanceIntervals.map(serializeAccountBalanceInterval),
+    ...tx.startingAccountBalanceIntervals.map(serializeAccountBalanceInterval),
   ])
 }
 
