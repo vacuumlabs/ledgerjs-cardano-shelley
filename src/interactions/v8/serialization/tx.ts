@@ -16,6 +16,7 @@ import type {
   ParsedPoolOwner,
   ParsedPoolRelay,
   ParsedPoolRewardAccount,
+  ParsedDirectDeposit,
   ParsedNestedSubTransaction,
   ParsedRequiredSigner,
   ParsedRequiredTopLevelGuard,
@@ -660,13 +661,12 @@ function serializeTxBodyRaw(tx: ParsedTransaction): Buffer[] {
   return buffers
 }
 
-// The body fields up to the donation: app parse_tx_body_params.
-// The required signers format is in every body of an app that supports it,
-// also in each sub-transaction body.
+// app parse_tx_body_params
 function serializeTxBodyParams(
+  version: Version,
   tx: ParsedTransaction,
-  includeRequiredSignersFormat: boolean,
 ): Buffer {
+  const compatibility = getCompatibility(version)
   const includeAuxiliaryData = tx.auxiliaryData != null
   const auxiliaryDataType =
     tx.auxiliaryData?.type === TxAuxiliaryDataType.ARBITRARY_HASH
@@ -695,7 +695,7 @@ function serializeTxBodyParams(
     serializeIncluded(tx.scriptDataHashHex != null),
     serializeCount16(tx.collateralInputs.length),
     serializeCount16(tx.requiredSigners.length),
-    includeRequiredSignersFormat
+    compatibility.supportsRequiredSignersFormat
       ? u8(tx.requiredSignersFormat)
       : Buffer.alloc(0),
     serializeIncluded(tx.includeNetworkId),
@@ -705,14 +705,15 @@ function serializeTxBodyParams(
     serializeCount16(tx.votingProcedures.length),
     serializeIncluded(tx.treasury != null),
     serializeIncluded(tx.donation != null),
-  ])
-}
-
-// The counts of keys 23 and 24: the end of app parse_tx_body_params
-function serializeSubTransactionAndGuardCounts(tx: ParsedTransaction): Buffer {
-  return Buffer.concat([
-    serializeCount16(tx.subTransactions.length),
-    serializeCount16(tx.requiredTopLevelGuards.length),
+    compatibility.supportsSubTransactions
+      ? serializeCount16(tx.subTransactions.length)
+      : Buffer.alloc(0),
+    compatibility.supportsRequiredTopLevelGuards
+      ? serializeCount16(tx.requiredTopLevelGuards.length)
+      : Buffer.alloc(0),
+    compatibility.supportsDirectDeposits
+      ? serializeCount16(tx.directDeposits.length)
+      : Buffer.alloc(0),
   ])
 }
 
@@ -734,16 +735,25 @@ function serializeRequiredTopLevelGuard(
   ])
 }
 
+function serializeDirectDeposit(deposit: ParsedDirectDeposit): Buffer {
+  return Buffer.concat([
+    uint64_to_buf(deposit.amount),
+    serializeCredential(deposit.stakeCredential),
+  ])
+}
+
 // app tx_process_sub_transaction_body: no sub-transactions
 function serializeSubTransactionBodyRaw(body: ParsedTransaction): Buffer {
   return Buffer.concat([
     ...serializeTxBodyRaw(body),
     ...body.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
+    ...body.directDeposits.map(serializeDirectDeposit),
   ])
 }
 
 // app tx_process_sub_transaction: the options, the body fields, the sub-body and the blobs
 function serializeSubTransactionRecord(
+  version: Version,
   subTransaction: ParsedNestedSubTransaction,
 ): Buffer {
   const witnessSet = hex_to_buf(subTransaction.witnessSetHex)
@@ -753,9 +763,7 @@ function serializeSubTransactionRecord(
       : null
   const record = Buffer.concat([
     serializeOptionFlags(subTransaction.tagCborSets),
-    // sub-transactions exist only in apps with the required signers format
-    serializeTxBodyParams(subTransaction.body, true),
-    serializeSubTransactionAndGuardCounts(subTransaction.body),
+    serializeTxBodyParams(version, subTransaction.body),
     serializeSubTransactionBodyRaw(subTransaction.body),
     uint16_to_buf(witnessSet.length as Uint16_t),
     witnessSet,
@@ -772,11 +780,17 @@ function serializeSubTransactionRecord(
 }
 
 // app tx_process_transaction_body
-export function serializeTransactionRaw(tx: ParsedTransaction): Buffer {
+export function serializeTransactionRaw(
+  version: Version,
+  tx: ParsedTransaction,
+): Buffer {
   return Buffer.concat([
     ...serializeTxBodyRaw(tx),
-    ...tx.subTransactions.map(serializeSubTransactionRecord),
+    ...tx.subTransactions.map((subTransaction) =>
+      serializeSubTransactionRecord(version, subTransaction),
+    ),
     ...tx.requiredTopLevelGuards.map(serializeRequiredTopLevelGuard),
+    ...tx.directDeposits.map(serializeDirectDeposit),
   ])
 }
 
@@ -784,16 +798,10 @@ export function serializeTxInitData(
   version: Version,
   request: ParsedSigningRequest,
   witnessPaths: ValidBIP32Path[],
-  rawTx: Buffer = serializeTransactionRaw(request.tx),
+  rawTx: Buffer = serializeTransactionRaw(version, request.tx),
 ): Buffer {
   const {tx} = request
-  const {supportsSubTransactions, supportsRequiredSignersFormat} =
-    getCompatibility(version)
-  // one app INIT layout; serializeSubTransactionRecord also assumes the format byte
-  assert(
-    supportsSubTransactions === supportsRequiredSignersFormat,
-    'sub-transactions and required signers format must come together',
-  )
+  const {supportsSubTransactions} = getCompatibility(version)
   // the parser sets the fee only in a transaction body
   assert(
     (request.bodyKind === TxBodyKind.TRANSACTION) === (tx.fee != null),
@@ -806,10 +814,7 @@ export function serializeTxInitData(
     uint32_to_buf(tx.network.protocolMagic),
     serializeSigningMode(request.signingMode),
     supportsSubTransactions ? u8(request.bodyKind) : Buffer.alloc(0),
-    serializeTxBodyParams(tx, supportsRequiredSignersFormat),
-    supportsSubTransactions
-      ? serializeSubTransactionAndGuardCounts(tx)
-      : Buffer.alloc(0),
+    serializeTxBodyParams(version, tx),
     serializeCount16(witnessPaths.length),
     uint16_to_buf(rawTx.length as Uint16_t),
   ])

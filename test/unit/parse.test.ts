@@ -15,6 +15,7 @@ import type {
   NestedSubTransaction,
   PoolRegistrationParams,
   PoolRetirementParams,
+  DirectDeposit,
   RequiredTopLevelGuard,
   SubTransaction,
   Transaction,
@@ -864,5 +865,59 @@ describe('advancedParseTest', () => {
         tx: {...shelleyBase, requiredTopLevelGuards: []} as Transaction,
       }).tx.requiredTopLevelGuards,
     ).to.deep.equal([])
+  })
+
+  const directDeposit: DirectDeposit = {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+    },
+    amount: 0,
+  }
+
+  it('parses direct deposits, also of zero', () => {
+    const {tx} = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...shelleyBase,
+        directDeposits: [directDeposit],
+        subTransactions: [
+          {
+            ...subTransaction,
+            body: {...subTransactionBody, directDeposits: [directDeposit]},
+          },
+        ],
+      },
+    })
+    for (const body of [tx, tx.subTransactions[0].body]) {
+      expect(body.directDeposits.map(({amount}) => amount)).to.deep.equal(['0'])
+    }
+  })
+
+  it('rejects malformed direct deposits', () => {
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [{}, InvalidDataReason.DIRECT_DEPOSITS_NOT_ARRAY],
+      [[null], InvalidDataReason.DIRECT_DEPOSIT_INVALID],
+      [
+        [{...directDeposit, unknownField: 1}],
+        InvalidDataReason.TX_UNKNOWN_FIELD,
+      ],
+      [
+        [{...directDeposit, amount: -1}],
+        InvalidDataReason.DIRECT_DEPOSIT_INVALID_AMOUNT,
+      ],
+      [
+        [{...directDeposit, stakeCredential: null}],
+        InvalidDataReason.DIRECT_DEPOSIT_INVALID_STAKE_CREDENTIAL,
+      ],
+    ]
+    for (const [directDeposits, reason] of cases) {
+      expect(() =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx: {...shelleyBase, directDeposits} as Transaction,
+        }),
+      ).to.throw(reason)
+    }
   })
 })

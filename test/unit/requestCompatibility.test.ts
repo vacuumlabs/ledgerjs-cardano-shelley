@@ -29,6 +29,7 @@ import {
 } from '../../src/types/public'
 import type {
   Certificate,
+  DirectDeposit,
   RequiredTopLevelGuard,
   TxInput,
   TxOutputAlonzo,
@@ -457,7 +458,7 @@ describe('request compatibility gating', () => {
     expect(first.done).to.equal(false)
   })
 
-  it('checks sub-transaction and required top-level guard support before dispatch', () => {
+  it('checks sub-transaction, required top-level guard and direct deposit support before dispatch', () => {
     const subTransactionBody = {
       network: baseTx.network,
       inputs: baseTx.inputs,
@@ -476,6 +477,9 @@ describe('request compatibility gating', () => {
             '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
         },
       },
+    ]
+    const directDeposits: DirectDeposit[] = [
+      {stakeCredential: requiredTopLevelGuards[0].credential, amount: 1},
     ]
     const requests = [
       parseSignSubTransactionRequest({tx: subTransactionBody}),
@@ -497,6 +501,18 @@ describe('request compatibility gating', () => {
           subTransactions: [
             {
               body: {...nestedSubTransactionBody, requiredTopLevelGuards},
+              witnessSetHex: 'a0',
+            },
+          ],
+        },
+      }),
+      parseSignTransactionRequest({tx: {...baseTx, directDeposits}}),
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          subTransactions: [
+            {
+              body: {...nestedSubTransactionBody, directDeposits},
               witnessSetHex: 'a0',
             },
           ],

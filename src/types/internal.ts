@@ -245,6 +245,11 @@ export type ParsedWithdrawal = {
   stakeCredential: ParsedCredential
 }
 
+export type ParsedDirectDeposit = {
+  amount: Uint64_str
+  stakeCredential: ParsedCredential
+}
+
 export const enum RequiredSignerType {
   PATH = 0,
   HASH = 1,
@@ -385,6 +390,7 @@ export type ParsedTransaction = {
   donation: Uint64_str | null
   subTransactions: ParsedNestedSubTransaction[]
   requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
+  directDeposits: ParsedDirectDeposit[]
 }
 
 export type ParsedNestedSubTransaction = {

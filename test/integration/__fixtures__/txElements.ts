@@ -1,12 +1,14 @@
 import {base58_decode, str_to_path} from '../../../src/utils/address'
 import type {
   AssetGroup,
+  DirectDeposit,
   TxInput,
   TxOutput,
   TxOutputDestination,
 } from '../../../src/types/public'
 import {
   AddressType,
+  CredentialParamsType,
   DatumType,
   TxOutputDestinationType,
   TxOutputFormat,
@@ -1084,3 +1086,28 @@ export const testnetFeeTtl = {
   fee: 42,
   ttl: 10,
 }
+
+// one direct deposit for each type of credential, in canonical order
+export const directDepositsAllCredentials: DirectDeposit[] = [
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_PATH,
+      keyPath: str_to_path("1852'/1815'/0'/2/0"),
+    },
+    amount: 1000,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: 'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+    },
+    amount: 0,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.SCRIPT_HASH,
+      scriptHashHex: '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+    },
+    amount: 5000000000,
+  },
+]

@@ -15,6 +15,7 @@ import type {
   ParsedVoter,
   ParsedVoterVotes,
   ParsedWithdrawal,
+  ParsedDirectDeposit,
   ValidBIP32Path,
 } from '../types/internal'
 import {
@@ -42,6 +43,7 @@ import type {
   Voter,
   VoterVotes,
   Withdrawal,
+  DirectDeposit,
 } from '../types/public'
 import {
   HARDENED,
@@ -454,6 +456,32 @@ function parseVotingProcedures(
   return votingProcedures.map((voterVotes) => parseVoterVotes(voterVotes))
 }
 
+function parseDirectDeposit(deposit: DirectDeposit): ParsedDirectDeposit {
+  validate(isObject(deposit), InvalidDataReason.DIRECT_DEPOSIT_INVALID)
+  const {stakeCredential, amount, ...rest} = deposit
+  // Reject an unknown field with a value, so that the device does not sign a
+  // deposit without it.
+  const unknownFields: Record<string, never> = rest
+  validate(
+    Object.values(unknownFields).every((value) => value == null),
+    InvalidDataReason.TX_UNKNOWN_FIELD,
+  )
+  return {
+    amount: parseCoin(amount, InvalidDataReason.DIRECT_DEPOSIT_INVALID_AMOUNT),
+    stakeCredential: parseCredential(
+      stakeCredential,
+      InvalidDataReason.DIRECT_DEPOSIT_INVALID_STAKE_CREDENTIAL,
+    ),
+  }
+}
+
+function parseDirectDeposits(
+  deposits: Array<DirectDeposit>,
+): ParsedDirectDeposit[] {
+  validate(isArray(deposits), InvalidDataReason.DIRECT_DEPOSITS_NOT_ARRAY)
+  return deposits.map((deposit) => parseDirectDeposit(deposit))
+}
+
 function parseAdditionalWitnessPaths(
   additionalWitnessPaths: Array<number[]>,
 ): Array<ValidBIP32Path> {
@@ -716,6 +744,16 @@ function inferOrdinaryOrMultisigFromTx(
     }
   }
 
+  // Direct deposits given by path are not allowed in multisig mode. Hashes are
+  // no signal, because any mode can deposit to a third-party account.
+  if (
+    tx.directDeposits.some(
+      (deposit) => deposit.stakeCredential.type === CredentialType.KEY_PATH,
+    )
+  ) {
+    commitMode(TransactionSigningMode.ORDINARY_TRANSACTION)
+  }
+
   return mode
 }
 
@@ -848,6 +886,7 @@ function parseTransactionBody(
     donation: txDonation,
     subTransactions: txSubTransactions,
     requiredTopLevelGuards: txRequiredTopLevelGuards,
+    directDeposits: txDirectDeposits,
     ...rest
   } = tx
   // Reject an unknown field with a value, so that the device does not sign a
@@ -1050,6 +1089,10 @@ function parseTransactionBody(
     InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
   )
 
+  // direct deposits
+  // we can't check here, but direct deposit map keys (derived from stake credentials) should be in CBOR canonical ordering
+  const directDeposits = parseDirectDeposits(txDirectDeposits ?? [])
+
   return {
     network,
     inputs,
@@ -1074,6 +1117,7 @@ function parseTransactionBody(
     donation,
     subTransactions,
     requiredTopLevelGuards,
+    directDeposits,
   }
 }
 
@@ -1330,6 +1374,14 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_MULTISIG__VOTER_ONLY_AS_SCRIPT,
       )
 
+      // direct deposits not as paths
+      validate(
+        tx.directDeposits.every(
+          (deposit) => deposit.stakeCredential.type !== CredentialType.KEY_PATH,
+        ),
+        InvalidDataReason.SIGN_MODE_MULTISIG__DIRECT_DEPOSIT_AS_PATH_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1457,6 +1509,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
+      // cannot have direct deposits in the tx
+      validate(
+        tx.directDeposits.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OWNER__DIRECT_DEPOSITS_NOT_ALLOWED,
+      )
+
       break
     }
 
@@ -1568,6 +1626,12 @@ function validateTxForSigningMode(
       validate(
         tx.subTransactions.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have direct deposits in the tx
+      validate(
+        tx.directDeposits.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DIRECT_DEPOSITS_NOT_ALLOWED,
       )
 
       break
@@ -1685,6 +1749,12 @@ function validateTxForSigningMode(
         InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
       )
 
+      // cannot have direct deposits in the tx
+      validate(
+        tx.directDeposits.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+      )
+
       // a CIP-36 registration is signed with a staking key,
       // but the payer witnesses only its payment keys
       validate(
@@ -1798,6 +1868,12 @@ function validateTxForSigningMode(
       validate(
         tx.subTransactions.length === 0,
         InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+      )
+
+      // cannot have direct deposits in the tx
+      validate(
+        tx.directDeposits.length === 0,
+        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
       )
 
       // a CIP-36 registration is signed with a staking key,

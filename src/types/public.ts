@@ -1300,7 +1300,6 @@ export type Withdrawal = {
   stakeCredential: CredentialParams
   /**
    * Amount (in Lovelace) being withdrawn.
-   * Note that Amount *must* be all accumulated rewards.
    */
   amount: bigint_like
 }
@@ -1451,6 +1450,10 @@ export type DeviceCompatibility = {
    * Whether we support required top-level guards in a sub-transaction body (app v9+)
    */
   supportsRequiredTopLevelGuards: boolean
+  /**
+   * Whether we support direct deposits to rewards accounts (app v9+)
+   */
+  supportsDirectDeposits: boolean
 }
 
 /**
@@ -1860,6 +1863,22 @@ export type RequiredTopLevelGuard = {
 }
 
 /**
+ * Direct deposit to a rewards account
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type DirectDeposit = {
+  /**
+   * Rewards account that receives the deposit
+   */
+  stakeCredential: CredentialParams
+  /**
+   * Amount (in Lovelace) being deposited.
+   */
+  amount: bigint_like
+}
+
+/**
  * Represents transaction to be signed by the device.
  * Note that this represents a *superset* of what Ledger can sign due to certain hardware app/security limitations.
  * @see [[TransactionSigningMode]] for a details on further restrictions
@@ -1965,6 +1984,10 @@ export type Transaction = {
    * Sub-transactions.
    */
   subTransactions?: Array<NestedSubTransaction> | null
+  /**
+   * Direct deposits, in canonical order of the rewards accounts.
+   */
+  directDeposits?: Array<DirectDeposit> | null
 }
 
 /**
@@ -2054,6 +2077,7 @@ export enum TransactionSigningMode {
    * - *must* only contain output addresses given as [[TxOutputDestinationType.THIRD_PARTY]]
    * - *must not* contain a pool registration or retirement certificate
    * - *must* contain script hash stake credentials in certificates and withdrawals
+   * - *must not* contain key path stake credentials in direct deposits
    * - *must not* contain collateral inputs
    * - *must not* contain required signers
    *
@@ -2074,7 +2098,7 @@ export enum TransactionSigningMode {
    * - *must not* have outputs with datum
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a single owner of type [[PoolOwnerType.DEVICE_OWNED]] on that certificate
-   * - *must not* contain withdrawals
+   * - *must not* contain withdrawals or direct deposits
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2098,7 +2122,7 @@ export enum TransactionSigningMode {
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a pool key of [[PoolKeyType.DEVICE_OWNED]] on that certificate
    * - *must* have all owners of type [[PoolOwnerType.THIRD_PARTY]] on that certificate
-   * - *must not* have withdrawals
+   * - *must not* have withdrawals or direct deposits
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2124,7 +2148,7 @@ export enum TransactionSigningMode {
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a pool key of [[PoolKeyType.THIRD_PARTY]] on that certificate
    * - *must* have all owners of type [[PoolOwnerType.THIRD_PARTY]] on that certificate
-   * - *must not* have withdrawals
+   * - *must not* have withdrawals or direct deposits
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2148,7 +2172,7 @@ export enum TransactionSigningMode {
    * - *must* have one or more certificates, and all of them must be pool retirements
    * - *must* have the pool key given as a hash ([[PoolRetirementParams.poolKeyHash]]),
    *   never a path, on each certificate
-   * - *must not* contain withdrawals
+   * - *must not* contain withdrawals or direct deposits
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs

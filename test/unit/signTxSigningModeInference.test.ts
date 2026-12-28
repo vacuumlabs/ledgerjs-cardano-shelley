@@ -23,6 +23,8 @@ import {
   VoteOption,
   VoterType,
 } from '../../src/types/public'
+import {str_to_path} from '../../src/utils/address'
+import {directDepositsAllCredentials} from '../integration/__fixtures__/txElements'
 import type {SignTxTestCase} from '../integration/__fixtures__/signTx'
 import {
   poolRegistrationOperatorTestCases,
@@ -732,26 +734,80 @@ describe('sign tx signing mode inference', () => {
     )
   })
 
-  it('pool modes reject sub-transactions and required top-level guards', () => {
-    const cases: Array<[SignTxTestCase, InvalidDataReason]> = [
+  it('uses only direct deposits given by path as a signing mode signal', () => {
+    const [pathDeposit, ...hashDeposits] = directDepositsAllCredentials
+    const parse = (
+      fields: Partial<Transaction>,
+      signingMode?: TransactionSigningMode,
+      additionalWitnessPaths: number[][] = [],
+    ) =>
+      parseSignTransactionRequest({
+        tx: {
+          ...baseTx,
+          inputs: baseTx.inputs.map((input) => ({...input, path: null})),
+          ...fields,
+        },
+        signingMode,
+        additionalWitnessPaths,
+      }).signingMode
+
+    const pathCases: Array<[Partial<Transaction>, InvalidDataReason]> = [
       [
-        poolRegistrationOwnerTestCases[0],
-        InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
-      ],
-      [
-        poolRegistrationOperatorTestCases[0],
-        InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
-      ],
-      [
-        poolRegistrationPayerTestCases[0],
-        InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
-      ],
-      [
-        poolRetirementPayerTestCases[0],
-        InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+        {directDeposits: [pathDeposit]},
+        InvalidDataReason.SIGN_MODE_MULTISIG__DIRECT_DEPOSIT_AS_PATH_NOT_ALLOWED,
       ],
     ]
-    for (const [{tx, signingMode}, subTransactionsReason] of cases) {
+    for (const [fields, multisigReason] of pathCases) {
+      expect(parse(fields)).to.equal(
+        TransactionSigningMode.ORDINARY_TRANSACTION,
+      )
+      expectInvalidData(
+        () => parse(fields, TransactionSigningMode.MULTISIG_TRANSACTION),
+        multisigReason,
+      )
+    }
+
+    const hashFields: Partial<Transaction> = {
+      directDeposits: hashDeposits,
+    }
+    expect(
+      parse(hashFields, undefined, [str_to_path("1854'/1815'/0'/0/0")]),
+    ).to.equal(TransactionSigningMode.MULTISIG_TRANSACTION)
+    expectInvalidData(
+      () => parse(hashFields),
+      InvalidDataReason.CANNOT_DETERMINE_TX_SIGNING_MODE,
+    )
+  })
+
+  it('pool modes reject sub-transactions, required top-level guards and direct deposits', () => {
+    const cases: Array<[SignTxTestCase, InvalidDataReason, InvalidDataReason]> =
+      [
+        [
+          poolRegistrationOwnerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_OWNER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_OWNER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        ],
+        [
+          poolRegistrationOperatorTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_OPERATOR__DIRECT_DEPOSITS_NOT_ALLOWED,
+        ],
+        [
+          poolRegistrationPayerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        ],
+        [
+          poolRetirementPayerTestCases[0],
+          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__SUB_TRANSACTIONS_NOT_ALLOWED,
+          InvalidDataReason.SIGN_MODE_POOL_RETIREMENT_PAYER__DIRECT_DEPOSITS_NOT_ALLOWED,
+        ],
+      ]
+    for (const [
+      {tx, signingMode},
+      subTransactionsReason,
+      directDepositsReason,
+    ] of cases) {
       // the sub-transaction body has the network of the transaction and inputs
       // without paths, so that the parsing accepts it
       const subTransaction = {
@@ -781,6 +837,14 @@ describe('sign tx signing mode inference', () => {
           }),
         // a transaction body has no required top-level guards in any mode
         InvalidDataReason.TX_REQUIRED_TOP_LEVEL_GUARDS_NOT_ALLOWED,
+      )
+      expectInvalidData(
+        () =>
+          parseSignTransactionRequest({
+            tx: {...tx, directDeposits: directDepositsAllCredentials},
+            signingMode,
+          }),
+        directDepositsReason,
       )
     }
   })

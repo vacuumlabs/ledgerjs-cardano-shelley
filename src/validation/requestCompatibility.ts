@@ -480,6 +480,13 @@ export function ensureSignTxRequestSupported(
     unsupported(version, 'Required top-level guards')
   }
 
+  if (
+    bodies.some((body) => body.directDeposits.length > 0) &&
+    !compatibility.supportsDirectDeposits
+  ) {
+    unsupported(version, 'Direct deposits')
+  }
+
   // the credentials encoding (and so the script hash guards) of each body,
   // also of each sub-transaction body
   if (
