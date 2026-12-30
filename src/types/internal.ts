@@ -11,6 +11,7 @@ import {
   PoolOwnerType,
   PoolRewardAccountType,
   RelayType,
+  RequiredSignersFormat,
   TransactionSigningMode,
   TxAuxiliaryDataType,
   TxOutputDestinationType,
@@ -247,12 +248,17 @@ export type ParsedWithdrawal = {
 export const enum RequiredSignerType {
   PATH = 0,
   HASH = 1,
+  SCRIPT_HASH = 2,
 }
 
 export type ParsedRequiredSigner =
   | {
       type: RequiredSignerType.HASH
       hashHex: FixLenHexString<typeof KEY_HASH_LENGTH>
+    }
+  | {
+      type: RequiredSignerType.SCRIPT_HASH
+      hashHex: FixLenHexString<typeof SCRIPT_HASH_LENGTH>
     }
   | {
       type: RequiredSignerType.PATH
@@ -359,7 +365,7 @@ export type ParsedTransaction = {
   network: ParsedNetwork
   inputs: ParsedInput[]
   outputs: ParsedOutput[]
-  fee: Uint64_str
+  fee: Uint64_str | null // null only in a sub-transaction body
   ttl: Uint64_str | null
   certificates: ParsedCertificate[]
   withdrawals: ParsedWithdrawal[]
@@ -369,6 +375,7 @@ export type ParsedTransaction = {
   scriptDataHashHex: ScriptDataHash | null
   collateralInputs: ParsedInput[]
   requiredSigners: ParsedRequiredSigner[]
+  requiredSignersFormat: RequiredSignersFormat
   includeNetworkId: boolean
   collateralOutput: ParsedOutput | null
   totalCollateral: Uint64_str | null
@@ -376,17 +383,38 @@ export type ParsedTransaction = {
   votingProcedures: ParsedVoterVotes[]
   treasury: Uint64_str | null
   donation: Uint64_str | null
+  subTransactions: ParsedNestedSubTransaction[]
+  requiredTopLevelGuards: ParsedRequiredTopLevelGuard[]
+}
+
+export type ParsedNestedSubTransaction = {
+  body: ParsedTransaction
+  tagCborSets: boolean
+  witnessSetHex: HexString
+  auxiliaryDataHex: HexString | null
 }
 
 export type ParsedTransactionOptions = {
   tagCborSets: boolean
 }
 
+// tx.h: tx_body_kind_t
+export const enum TxBodyKind {
+  TRANSACTION = 0,
+  SUB_TRANSACTION = 1,
+}
+
 export type ParsedSigningRequest = {
   tx: ParsedTransaction
+  bodyKind: TxBodyKind
   signingMode: TransactionSigningMode
   additionalWitnessPaths: ValidBIP32Path[]
   options: ParsedTransactionOptions
+}
+
+export type ParsedRequiredTopLevelGuard = {
+  credential: ParsedCredential
+  datumHex: HexString | null
 }
 
 export type ScriptDataHash = FixLenHexString<typeof SCRIPT_DATA_HASH_LENGTH>
@@ -677,6 +705,12 @@ export type ParsedSimpleNativeScript =
       type: NativeScriptType.INVALID_HEREAFTER
       params: {
         slot: Uint64_str
+      }
+    }
+  | {
+      type: NativeScriptType.GUARD
+      params: {
+        credential: ParsedCredential
       }
     }
 

@@ -93,6 +93,8 @@ const StatusWordV8 = {
   SWO_TX_PARSING_FAIL_VOTING_PROCEDURES: 0x6b33 as const, // key 19
   SWO_TX_PARSING_FAIL_TREASURY: 0x6b35 as const, // key 21
   SWO_TX_PARSING_FAIL_DONATION: 0x6b36 as const, // key 22
+  SWO_TX_PARSING_FAIL_SUB_TRANSACTIONS: 0x6b3e as const, // key 23
+  SWO_TX_PARSING_FAIL_REQUIRED_TOP_LEVEL_GUARDS: 0x6b3f as const, // key 24
 
   // Network/protocol validation
   SWO_INVALID_NETWORK_ID: 0x6b37 as const,
@@ -111,6 +113,7 @@ const StatusWordV8 = {
   SWO_NATIVE_SCRIPT_PARSING_FAIL_DEPTH_UNSUPPORTED: 0x6b45 as const,
   SWO_NATIVE_SCRIPT_PARSING_FAIL_SCRIPT_COUNT: 0x6b46 as const,
   SWO_NATIVE_SCRIPT_PARSING_FAIL_DISPLAY_FORMAT: 0x6b47 as const,
+  SWO_NATIVE_SCRIPT_PARSING_FAIL_GUARD_CREDENTIAL: 0x6b48 as const,
 
   // CVote aux data / vote cast parsing
   SWO_CVOTE_AUX_DATA_PARSING_FAIL: 0x6b50 as const,
@@ -222,6 +225,10 @@ const StatusWordMsgV8: Record<number, string> = {
     'Transaction parsing failed: invalid treasury.',
   [StatusWordV8.SWO_TX_PARSING_FAIL_DONATION]:
     'Transaction parsing failed: invalid donation.',
+  [StatusWordV8.SWO_TX_PARSING_FAIL_SUB_TRANSACTIONS]:
+    'Transaction parsing failed: invalid sub-transactions.',
+  [StatusWordV8.SWO_TX_PARSING_FAIL_REQUIRED_TOP_LEVEL_GUARDS]:
+    'Transaction parsing failed: invalid required top-level guards.',
 
   // Network/protocol validation
   [StatusWordV8.SWO_INVALID_NETWORK_ID]: 'Invalid network id.',
@@ -250,6 +257,8 @@ const StatusWordMsgV8: Record<number, string> = {
     'Native script parsing failed: invalid script count.',
   [StatusWordV8.SWO_NATIVE_SCRIPT_PARSING_FAIL_DISPLAY_FORMAT]:
     'Native script parsing failed: invalid display format.',
+  [StatusWordV8.SWO_NATIVE_SCRIPT_PARSING_FAIL_GUARD_CREDENTIAL]:
+    'Native script parsing failed: invalid guard credential.',
 
   // CVote aux data / vote cast parsing
   [StatusWordV8.SWO_CVOTE_AUX_DATA_PARSING_FAIL]:

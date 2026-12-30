@@ -124,13 +124,13 @@ jobs:
 
       - name: Build the app (Stax, debug)
         if: inputs.app == 'v8'
-        run: make -C "$APP_REPO" BOLOS_SDK="$STAX_SDK" DEBUG=1 -j4
+        run: make -C "$APP_REPO" BOLOS_SDK="$STAX_SDK" TARGET=stax DEBUG=1 -j4
       - name: Build the app (Stax, devel, headless)
         if: inputs.app == 'v7'
         # The variables are set in the environment, as in the CI of
         # app-cardano-legacy. As a make argument, DEFINES=HEADLESS would replace
         # all the DEFINES that the Makefile adds.
-        run: BOLOS_SDK="$STAX_SDK" DEVEL=1 DEFINES=HEADLESS make -C "$APP_REPO" -j4
+        run: BOLOS_SDK="$STAX_SDK" TARGET=stax DEVEL=1 DEFINES=HEADLESS make -C "$APP_REPO" -j4
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

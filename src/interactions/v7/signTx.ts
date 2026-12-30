@@ -836,6 +836,7 @@ export function* signTransactionV7(
   }
 
   // fee
+  assert(tx.fee != null, 'missing fee')
   yield* signTx_setFee(tx.fee)
 
   // ttl
