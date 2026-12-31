@@ -1,12 +1,16 @@
 import {base58_decode, str_to_path} from '../../../src/utils/address'
 import type {
+  AccountBalanceInterval,
   AssetGroup,
+  DirectDeposit,
   TxInput,
   TxOutput,
   TxOutputDestination,
 } from '../../../src/types/public'
 import {
+  AccountBalanceIntervalType,
   AddressType,
+  CredentialParamsType,
   DatumType,
   TxOutputDestinationType,
   TxOutputFormat,
@@ -1084,3 +1088,65 @@ export const testnetFeeTtl = {
   fee: 42,
   ttl: 10,
 }
+
+// one direct deposit for each type of credential, in canonical order
+export const directDepositsAllCredentials: DirectDeposit[] = [
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_PATH,
+      keyPath: str_to_path("1852'/1815'/0'/2/0"),
+    },
+    amount: 1000,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: 'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+    },
+    amount: 0,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.SCRIPT_HASH,
+      scriptHashHex: '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+    },
+    amount: 5000000000,
+  },
+]
+
+// one account balance interval of each type, in canonical order
+export const accountBalanceIntervalsAllTypes: AccountBalanceInterval[] = [
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+    },
+    type: AccountBalanceIntervalType.EXACT,
+    balance: 0,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_PATH,
+      keyPath: str_to_path("1852'/1815'/0'/2/0"),
+    },
+    type: AccountBalanceIntervalType.LOWER_BOUND,
+    lowerBound: 5000000,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: 'f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb4973',
+    },
+    type: AccountBalanceIntervalType.UPPER_BOUND,
+    upperBound: 10000000,
+  },
+  {
+    stakeCredential: {
+      type: CredentialParamsType.SCRIPT_HASH,
+      scriptHashHex: '64640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c',
+    },
+    type: AccountBalanceIntervalType.BOTH_BOUNDS,
+    lowerBound: 5000000,
+    upperBound: 10000000,
+  },
+]

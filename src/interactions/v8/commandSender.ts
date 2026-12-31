@@ -125,7 +125,7 @@ export function* sendSignTx(
   txHashResponse: Buffer
   witnessResponses: Buffer[]
 }> {
-  const rawTx = serializeTransactionRaw(request.tx)
+  const rawTx = serializeTransactionRaw(version, request.tx)
 
   yield buildSignTxInit(version, request, witnessPaths, rawTx)
 
@@ -151,7 +151,7 @@ export function* sendSignTx(
 
   let txHashResponse: Buffer = Buffer.alloc(0)
 
-  for (const chunk of buildSignTxChunks(request.tx, rawTx)) {
+  for (const chunk of buildSignTxChunks(version, request.tx, rawTx)) {
     txHashResponse = yield chunk
   }
 

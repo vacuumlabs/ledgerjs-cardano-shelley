@@ -1300,7 +1300,6 @@ export type Withdrawal = {
   stakeCredential: CredentialParams
   /**
    * Amount (in Lovelace) being withdrawn.
-   * Note that Amount *must* be all accumulated rewards.
    */
   amount: bigint_like
 }
@@ -1451,6 +1450,14 @@ export type DeviceCompatibility = {
    * Whether we support required top-level guards in a sub-transaction body (app v9+)
    */
   supportsRequiredTopLevelGuards: boolean
+  /**
+   * Whether we support direct deposits to rewards accounts (app v9+)
+   */
+  supportsDirectDeposits: boolean
+  /**
+   * Whether we support account balance intervals, also the starting ones (app v9+)
+   */
+  supportsAccountBalanceIntervals: boolean
 }
 
 /**
@@ -1860,6 +1867,56 @@ export type RequiredTopLevelGuard = {
 }
 
 /**
+ * Direct deposit to a rewards account
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type DirectDeposit = {
+  /**
+   * Rewards account that receives the deposit
+   */
+  stakeCredential: CredentialParams
+  /**
+   * Amount (in Lovelace) being deposited.
+   */
+  amount: bigint_like
+}
+
+/**
+ * Form of an account balance interval. Each form gives a different transaction hash.
+ * @category Basic types
+ * @see [[AccountBalanceInterval]]
+ */
+export enum AccountBalanceIntervalType {
+  EXACT = 0,
+  LOWER_BOUND = 1,
+  UPPER_BOUND = 2,
+  BOTH_BOUNDS = 3,
+}
+
+/**
+ * Interval that must contain the balance (in Lovelace) of a rewards account.
+ * The lower bound is inclusive and the upper bound is exclusive.
+ * @category Basic types
+ * @see [[Transaction]]
+ */
+export type AccountBalanceInterval = {
+  /**
+   * Rewards account
+   */
+  stakeCredential: CredentialParams
+} & (
+  | {type: AccountBalanceIntervalType.EXACT; balance: bigint_like}
+  | {type: AccountBalanceIntervalType.LOWER_BOUND; lowerBound: bigint_like}
+  | {type: AccountBalanceIntervalType.UPPER_BOUND; upperBound: bigint_like}
+  | {
+      type: AccountBalanceIntervalType.BOTH_BOUNDS
+      lowerBound: bigint_like
+      upperBound: bigint_like
+    }
+)
+
+/**
  * Represents transaction to be signed by the device.
  * Note that this represents a *superset* of what Ledger can sign due to certain hardware app/security limitations.
  * @see [[TransactionSigningMode]] for a details on further restrictions
@@ -1965,11 +2022,23 @@ export type Transaction = {
    * Sub-transactions.
    */
   subTransactions?: Array<NestedSubTransaction> | null
+  /**
+   * Direct deposits, in canonical order of the rewards accounts.
+   */
+  directDeposits?: Array<DirectDeposit> | null
+  /**
+   * Account balance intervals, in canonical order of the rewards accounts.
+   */
+  accountBalanceIntervals?: Array<AccountBalanceInterval> | null
+  /**
+   * Account balance intervals before any sub-transaction, in canonical order of the rewards accounts.
+   */
+  startingAccountBalanceIntervals?: Array<AccountBalanceInterval> | null
 }
 
 /**
- * Sub-transaction body: a transaction body without fee, collateral fields and
- * sub-transactions.
+ * Sub-transaction body: a transaction body without fee, collateral fields,
+ * sub-transactions and starting account balance intervals.
  * @category Basic types
  */
 export type SubTransaction = Omit<
@@ -1979,6 +2048,7 @@ export type SubTransaction = Omit<
   | 'collateralOutput'
   | 'totalCollateral'
   | 'subTransactions'
+  | 'startingAccountBalanceIntervals'
 > & {
   /**
    * Required top-level guards (if any).
@@ -2054,6 +2124,7 @@ export enum TransactionSigningMode {
    * - *must* only contain output addresses given as [[TxOutputDestinationType.THIRD_PARTY]]
    * - *must not* contain a pool registration or retirement certificate
    * - *must* contain script hash stake credentials in certificates and withdrawals
+   * - *must not* contain key path stake credentials in direct deposits or account balance intervals
    * - *must not* contain collateral inputs
    * - *must not* contain required signers
    *
@@ -2074,7 +2145,7 @@ export enum TransactionSigningMode {
    * - *must not* have outputs with datum
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a single owner of type [[PoolOwnerType.DEVICE_OWNED]] on that certificate
-   * - *must not* contain withdrawals
+   * - *must not* contain withdrawals, direct deposits or account balance intervals
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2098,7 +2169,7 @@ export enum TransactionSigningMode {
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a pool key of [[PoolKeyType.DEVICE_OWNED]] on that certificate
    * - *must* have all owners of type [[PoolOwnerType.THIRD_PARTY]] on that certificate
-   * - *must not* have withdrawals
+   * - *must not* have withdrawals, direct deposits or account balance intervals
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2124,7 +2195,7 @@ export enum TransactionSigningMode {
    * - *must* have a single certificate, and it must be pool registration
    * - *must* have a pool key of [[PoolKeyType.THIRD_PARTY]] on that certificate
    * - *must* have all owners of type [[PoolOwnerType.THIRD_PARTY]] on that certificate
-   * - *must not* have withdrawals
+   * - *must not* have withdrawals, direct deposits or account balance intervals
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs
@@ -2148,7 +2219,7 @@ export enum TransactionSigningMode {
    * - *must* have one or more certificates, and all of them must be pool retirements
    * - *must* have the pool key given as a hash ([[PoolRetirementParams.poolKeyHash]]),
    *   never a path, on each certificate
-   * - *must not* contain withdrawals
+   * - *must not* contain withdrawals, direct deposits or account balance intervals
    * - *must not* contain token minting
    * - *must not* contain script data hash
    * - *must not* contain collateral inputs

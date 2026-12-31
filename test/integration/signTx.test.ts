@@ -25,6 +25,8 @@ import {
   testsInvalidTokenBundleOrdering,
   transactionInitRejectTestCases,
   votingProcedureRejectTestCases,
+  accountBalanceIntervalRejectTestCases,
+  directDepositRejectTestCases,
   withdrawalRejectTestCases,
   witnessRejectTestCases,
 } from './__fixtures__/signTxRejects'
@@ -100,4 +102,12 @@ describeSignTxRejects(
 describeSignTxRejects(
   'signTxVotingProcedureRejects',
   votingProcedureRejectTestCases,
+)
+describeSignTxRejects(
+  'signTxDirectDepositRejects',
+  directDepositRejectTestCases,
+)
+describeSignTxRejects(
+  'signTxAccountBalanceIntervalRejects',
+  accountBalanceIntervalRejectTestCases,
 )

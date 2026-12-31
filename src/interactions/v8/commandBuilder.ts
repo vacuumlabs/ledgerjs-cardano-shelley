@@ -313,8 +313,9 @@ export function buildSignTxAuxiliaryDataDelegation(
 }
 
 export function buildSignTxChunks(
+  version: Version,
   tx: ParsedTransaction,
-  txData: Buffer = serializeTransactionRaw(tx),
+  txData: Buffer = serializeTransactionRaw(version, tx),
 ): SendParams[] {
   const apdus: SendParams[] = []
   let offset = 0

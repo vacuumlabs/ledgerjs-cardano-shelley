@@ -7,6 +7,7 @@ import {
   signTxAllElementsPoolRegistration,
   signTxAllElementsNoCertificates,
 } from '../../integration/__fixtures__/signTxAllElements'
+import {v8AppVersion} from '../__fixtures__/v8/signTx'
 import {serializeTransactionRaw} from '../../../src/interactions/v8/serialization/tx'
 import {parseSignTransactionRequest} from '../../../src/parsing/transaction'
 import {
@@ -142,9 +143,9 @@ describe('v8 signTxAllElements fixtures', () => {
       signingMode: fixture.signingMode,
       additionalWitnessPaths: fixture.additionalWitnessPaths,
     })
-    expect(serializeTransactionRaw(parsed.tx).toString('hex')).to.equal(
-      combinedCertificatesRawTxHex,
-    )
+    expect(
+      serializeTransactionRaw(v8AppVersion, parsed.tx).toString('hex'),
+    ).to.equal(combinedCertificatesRawTxHex)
   })
 
   it('parses the multisig certificate fixture bucket', () => {

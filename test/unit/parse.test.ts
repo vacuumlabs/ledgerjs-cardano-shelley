@@ -15,6 +15,8 @@ import type {
   NestedSubTransaction,
   PoolRegistrationParams,
   PoolRetirementParams,
+  AccountBalanceInterval,
+  DirectDeposit,
   RequiredTopLevelGuard,
   SubTransaction,
   Transaction,
@@ -22,6 +24,7 @@ import type {
 import {
   AddressType,
   CertificateType,
+  AccountBalanceIntervalType,
   CredentialParamsType,
   DRepParamsType,
   NativeScriptType,
@@ -576,6 +579,10 @@ describe('advancedParseTest', () => {
         {subTransactions: [subTransaction]},
         InvalidDataReason.SUB_TRANSACTION_SUB_TRANSACTIONS_NOT_ALLOWED,
       ],
+      [
+        {startingAccountBalanceIntervals: []},
+        InvalidDataReason.SUB_TRANSACTION_STARTING_ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
+      ],
     ]
     for (const [fields, reason] of cases) {
       expect(() =>
@@ -864,5 +871,156 @@ describe('advancedParseTest', () => {
         tx: {...shelleyBase, requiredTopLevelGuards: []} as Transaction,
       }).tx.requiredTopLevelGuards,
     ).to.deep.equal([])
+  })
+
+  const directDeposit: DirectDeposit = {
+    stakeCredential: {
+      type: CredentialParamsType.KEY_HASH,
+      keyHashHex: '14c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f1124',
+    },
+    amount: 0,
+  }
+
+  it('parses direct deposits, also of zero', () => {
+    const {tx} = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...shelleyBase,
+        directDeposits: [directDeposit],
+        subTransactions: [
+          {
+            ...subTransaction,
+            body: {...subTransactionBody, directDeposits: [directDeposit]},
+          },
+        ],
+      },
+    })
+    for (const body of [tx, tx.subTransactions[0].body]) {
+      expect(body.directDeposits.map(({amount}) => amount)).to.deep.equal(['0'])
+    }
+  })
+
+  it('rejects malformed direct deposits', () => {
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [{}, InvalidDataReason.DIRECT_DEPOSITS_NOT_ARRAY],
+      [[null], InvalidDataReason.DIRECT_DEPOSIT_INVALID],
+      [
+        [{...directDeposit, unknownField: 1}],
+        InvalidDataReason.TX_UNKNOWN_FIELD,
+      ],
+      [
+        [{...directDeposit, amount: -1}],
+        InvalidDataReason.DIRECT_DEPOSIT_INVALID_AMOUNT,
+      ],
+      [
+        [{...directDeposit, stakeCredential: null}],
+        InvalidDataReason.DIRECT_DEPOSIT_INVALID_STAKE_CREDENTIAL,
+      ],
+    ]
+    for (const [directDeposits, reason] of cases) {
+      expect(() =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx: {...shelleyBase, directDeposits} as Transaction,
+        }),
+      ).to.throw(reason)
+    }
+  })
+
+  it('keeps the form of account balance intervals', () => {
+    const {stakeCredential} = directDeposit
+    // the first two contain the same balance, but have different encodings
+    const intervals: AccountBalanceInterval[] = [
+      {stakeCredential, type: AccountBalanceIntervalType.EXACT, balance: 5},
+      {
+        stakeCredential,
+        type: AccountBalanceIntervalType.BOTH_BOUNDS,
+        lowerBound: 5,
+        upperBound: 6,
+      },
+      {
+        stakeCredential,
+        type: AccountBalanceIntervalType.LOWER_BOUND,
+        lowerBound: 0,
+      },
+      {
+        stakeCredential,
+        type: AccountBalanceIntervalType.UPPER_BOUND,
+        upperBound: 6,
+      },
+    ]
+    const {tx} = parseSignTransactionRequest({
+      signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+      tx: {
+        ...shelleyBase,
+        accountBalanceIntervals: intervals,
+        startingAccountBalanceIntervals: intervals,
+        subTransactions: [
+          {
+            ...subTransaction,
+            body: {...subTransactionBody, accountBalanceIntervals: intervals},
+          },
+        ],
+      },
+    })
+    for (const parsedIntervals of [
+      tx.accountBalanceIntervals,
+      tx.startingAccountBalanceIntervals,
+      tx.subTransactions[0].body.accountBalanceIntervals,
+    ]) {
+      expect(
+        parsedIntervals.map(
+          ({stakeCredential: _, ...typeAndBalances}) => typeAndBalances,
+        ),
+      ).to.deep.equal([
+        {type: AccountBalanceIntervalType.EXACT, balance: '5'},
+        {
+          type: AccountBalanceIntervalType.BOTH_BOUNDS,
+          lowerBound: '5',
+          upperBound: '6',
+        },
+        {type: AccountBalanceIntervalType.LOWER_BOUND, lowerBound: '0'},
+        {type: AccountBalanceIntervalType.UPPER_BOUND, upperBound: '6'},
+      ])
+    }
+  })
+
+  it('rejects malformed account balance intervals', () => {
+    const {stakeCredential} = directDeposit
+    const {EXACT, LOWER_BOUND, BOTH_BOUNDS} = AccountBalanceIntervalType
+    const cases: Array<[unknown, InvalidDataReason]> = [
+      [{}, InvalidDataReason.ACCOUNT_BALANCE_INTERVALS_NOT_ARRAY],
+      [[null], InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID],
+      [
+        [{stakeCredential, type: 4, balance: 1}],
+        InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_TYPE,
+      ],
+      // a bound that the type does not have
+      [
+        [{stakeCredential, type: LOWER_BOUND, lowerBound: 1, upperBound: 2}],
+        InvalidDataReason.TX_UNKNOWN_FIELD,
+      ],
+      // a missing bound
+      [
+        [{stakeCredential, type: BOTH_BOUNDS, lowerBound: 1}],
+        InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_BALANCE,
+      ],
+      [
+        [{stakeCredential, type: EXACT, balance: -1}],
+        InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_BALANCE,
+      ],
+      [
+        [{stakeCredential: null, type: EXACT, balance: 1}],
+        InvalidDataReason.ACCOUNT_BALANCE_INTERVAL_INVALID_STAKE_CREDENTIAL,
+      ],
+    ]
+    for (const [accountBalanceIntervals, reason] of cases) {
+      expect(() =>
+        parseSignTransactionRequest({
+          signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+          tx: {...shelleyBase, accountBalanceIntervals} as Transaction,
+        }),
+      ).to.throw(reason)
+    }
   })
 })

@@ -64,6 +64,8 @@ describe('getVersion', () => {
       supportsRequiredSignersFormat: isV9_0,
       supportsSubTransactions: isV9_0,
       supportsRequiredTopLevelGuards: isV9_0,
+      supportsDirectDeposits: isV9_0,
+      supportsAccountBalanceIntervals: isV9_0,
     })
   })
 })

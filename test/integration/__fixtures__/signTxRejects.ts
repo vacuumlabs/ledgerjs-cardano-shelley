@@ -27,6 +27,7 @@ import type {
   TxAuxiliaryData,
 } from '../../../src/types/public'
 import {
+  AccountBalanceIntervalType,
   CIP36VoteRegistrationFormat,
   PoolKeyType,
   PoolOwnerType,
@@ -47,7 +48,9 @@ import {
 } from '../../test_utils'
 import type {AppVersionOverride, RejectErrorsByVersion} from '../../test_utils'
 import {
+  accountBalanceIntervalsAllTypes,
   destinations,
+  directDepositsAllCredentials,
   inputs,
   mainnetFeeTtl,
   mints,
@@ -1170,6 +1173,32 @@ export const transactionInitRejectTestCases: TestCaseRejectShelley[] = [
     },
     rejectReason:
       InvalidDataReason.SUB_TRANSACTION_CIP36_REGISTRATION_NOT_ALLOWED,
+  },
+  {
+    testName: 'Sub_transaction_starting_account_balance_intervals_included',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      subTransactions: [
+        {
+          body: {
+            ...nestedSubTransactionBase,
+            startingAccountBalanceIntervals: accountBalanceIntervalsAllTypes,
+          } as SubTransaction,
+          witnessSetHex: 'a0',
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_SUB_TRANSACTIONS],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SUB_TRANSACTION_STARTING_ACCOUNT_BALANCE_INTERVALS_NOT_ALLOWED,
   },
   {
     testName: 'Sub_transaction_sub_transactions_included',
@@ -3424,5 +3453,174 @@ export const votingProcedureRejectTestCases: TestCaseRejectShelley[] = [
       },
     },
     rejectReason: InvalidDataReason.SIGN_MODE_ORDINARY__VOTER_ONLY_AS_PATH,
+  },
+]
+
+export const directDepositRejectTestCases: TestCaseRejectShelley[] = [
+  {
+    testName: 'Reject_tx_with_invalid_canonical_ordering_of_direct_deposits',
+    appVersion: {supportedSince: APP_V9_0},
+    // ledgerjs cannot validate this, so this test is only meaningful for a ledger device
+    tx: {
+      ...shelleyBase,
+      directDeposits: [...directDepositsAllCredentials].reverse(),
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_CANONICAL_ORDER],
+      },
+    },
+    rejectReason: InvalidDataReason.INVALID_DATA_SUPPLIED_TO_LEDGER,
+  },
+  {
+    testName: 'Direct_deposit_to_payment_key_path_in_Ordinary_Tx',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      directDeposits: [
+        {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/0/0"),
+          },
+          amount: 1000,
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason: InvalidDataReason.LEDGER_POLICY,
+  },
+  {
+    testName: 'Direct_deposit_to_key_path_in_Multisig_Tx',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      directDeposits: directDepositsAllCredentials.slice(0, 1),
+    },
+    signingMode: TransactionSigningMode.MULTISIG_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SIGN_MODE_MULTISIG__DIRECT_DEPOSIT_AS_PATH_NOT_ALLOWED,
+  },
+]
+
+export const accountBalanceIntervalRejectTestCases: TestCaseRejectShelley[] = [
+  {
+    testName:
+      'Reject_tx_with_invalid_canonical_ordering_of_account_balance_intervals',
+    appVersion: {supportedSince: APP_V9_0},
+    // ledgerjs cannot validate this, so this test is only meaningful for a ledger device
+    tx: {
+      ...shelleyBase,
+      accountBalanceIntervals: [...accountBalanceIntervalsAllTypes].reverse(),
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_CANONICAL_ORDER],
+      },
+    },
+    rejectReason: InvalidDataReason.INVALID_DATA_SUPPLIED_TO_LEDGER,
+  },
+  {
+    testName: 'Account_balance_interval_of_payment_key_path_in_Ordinary_Tx',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      accountBalanceIntervals: [
+        {
+          stakeCredential: {
+            type: CredentialParamsType.KEY_PATH,
+            keyPath: str_to_path("1852'/1815'/0'/0/0"),
+          },
+          type: AccountBalanceIntervalType.EXACT,
+          balance: 1,
+        },
+      ],
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason: InvalidDataReason.LEDGER_POLICY,
+  },
+  {
+    testName: 'Account_balance_interval_of_key_path_in_Multisig_Tx',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      accountBalanceIntervals: [accountBalanceIntervalsAllTypes[1]],
+    },
+    signingMode: TransactionSigningMode.MULTISIG_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
+  },
+  {
+    testName:
+      'Reject_tx_with_invalid_canonical_ordering_of_starting_account_balance_intervals',
+    appVersion: {supportedSince: APP_V9_0},
+    // ledgerjs cannot validate this, so this test is only meaningful for a ledger device
+    tx: {
+      ...shelleyBase,
+      startingAccountBalanceIntervals: [
+        ...accountBalanceIntervalsAllTypes,
+      ].reverse(),
+    },
+    signingMode: TransactionSigningMode.ORDINARY_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_TX_PARSING_FAIL_CANONICAL_ORDER],
+      },
+    },
+    rejectReason: InvalidDataReason.INVALID_DATA_SUPPLIED_TO_LEDGER,
+  },
+  {
+    testName: 'Starting_account_balance_interval_of_key_path_in_Multisig_Tx',
+    appVersion: {supportedSince: APP_V9_0},
+    tx: {
+      ...shelleyBase,
+      startingAccountBalanceIntervals: [accountBalanceIntervalsAllTypes[1]],
+    },
+    signingMode: TransactionSigningMode.MULTISIG_TRANSACTION,
+    err: {
+      v9: {
+        errCls: DeviceStatusError,
+        errMsg:
+          StatusWordMsgV8[StatusWordV8.SWO_SECURITY_CONDITION_NOT_SATISFIED],
+      },
+    },
+    rejectReason:
+      InvalidDataReason.SIGN_MODE_MULTISIG__ACCOUNT_BALANCE_INTERVAL_AS_PATH_NOT_ALLOWED,
   },
 ]
